@@ -489,6 +489,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
           include-hidden-files: true
+      - name: Archive the extracted systemd source with its native Linux filenames
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          component=artifacts/system-source-linux/sources/system-systemd
+          if [ -d "$component/extracted" ]; then
+            tar --zstd -cf "$component/extracted.tar.zst" -C "$component" extracted
+            tar --zstd -df "$component/extracted.tar.zst" -C "$component"
+          fi
       - name: Preserve actual evidence and clearly marked development artifacts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -501,6 +510,7 @@ jobs:
             artifacts/source-plan/linux/
             artifacts/source-complete/linux/
             artifacts/system-source-linux/
+            !artifacts/system-source-linux/sources/system-systemd/extracted/**
             artifacts/launchpad-build-records-linux/
             artifacts/launchpad-build-records-linux.os-release
             artifacts/launchpad-build-records-linux.stdout.log
