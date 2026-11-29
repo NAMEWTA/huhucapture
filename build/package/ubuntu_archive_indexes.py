@@ -69,7 +69,11 @@ def collect(output, execute, debian, binary_pins, source_pins, material):
         if target.get('origin') != 'Ubuntu' or not INDEX_KEY.fullmatch(key):
             continue
         url = urlsplit(target['uri'])
-        debian.require(url.scheme in ('http', 'https') and not url.username and not url.password,
+        local_mirror_list = (url.scheme == 'mirror+file' and not url.netloc and
+                             url.path.startswith('/etc/apt/apt-mirrors.txt/'))
+        # This URI describes APT's original source. Reading uses only the
+        # local APT list and Ubuntu's verified InRelease index hashes.
+        debian.require((url.scheme in ('http', 'https') or local_mirror_list) and not url.username and not url.password,
                        'Unexpected Ubuntu APT index URI')
         original = Path(target['filename'])
         suffix = '_' + key.replace('/', '_')
