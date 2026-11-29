@@ -203,6 +203,15 @@ class ProtocolTests(Fixture):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 records.artifact_name('https://launchpad.net/' + name)
 
+    def test_original_build_log_epoch_keeps_the_publisher_filename(self):
+        name = 'buildlog_ubuntu-noble-amd64.libcap2_1%3A2.66-5ubuntu2.4_BUILDING.txt.gz'
+        initial = 'https://launchpad.net/+files/' + name
+        redirected = 'https://launchpadlibrarian.net/123/' + name.replace('%3A', ':')
+        self.assertEqual(records.artifact_name(initial, build_log=True), name)
+        self.assertEqual(records.artifact_name(redirected, build_log=True), name)
+        with self.assertRaisesRegex(ValueError, 'Unsafe Debian source archive filename'):
+            records.artifact_name(initial)
+
     def test_downloader_retains_original_bytes_and_rejects_oversize_or_truncation(self):
         url = 'https://launchpad.net/original.buildinfo'
         raw = b'original\r\nbytes\xff\x00'

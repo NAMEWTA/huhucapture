@@ -79,7 +79,8 @@ def original_build(collector, path, upload, record, archive):
     original_paths = upload['originals']
     names = ('changesfile_url', 'buildinfo_url', 'build_log_url')
     materials = [collector.original_material(path.parent / collector.safe_path(original_paths[name])) for name in names]
-    require(all(material.name == launchpad['artifact_name'](build[name]) for name, material in zip(names, materials)),
+    require(all(material.name == launchpad['artifact_name'](build[name], build_log=name == 'build_log_url')
+                for name, material in zip(names, materials)),
             'Retained launchpad build file differs from the published record')
     binding = launchpad['bind_records'](package, archive, *materials)
     require(binding == upload['bindings'], 'Original Ubuntu build file bindings changed')

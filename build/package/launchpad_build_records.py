@@ -35,6 +35,8 @@ MAX_LOG = 128 * 1024 * 1024
 MAX_DOWNLOADS = 512 * 1024 * 1024
 MAX_PAGES = 10
 MAX_PACKAGES = 64
+EPOCH_BUILD_LOG = re.compile(r'buildlog_ubuntu-[a-z0-9-]+-amd64\.[a-z0-9+.-]+_\d+:'
+                             r'[A-Za-z0-9.+~\-]+_BUILDING\.txt(?:\.gz)?')
 
 
 def write_json(path, value):
@@ -74,9 +76,13 @@ def official_url(value, *, api=False):
     return value
 
 
-def artifact_name(url):
+def artifact_name(url, *, build_log=False):
     official_url(url)
-    return debian.basename(unquote(urlsplit(url).path.rsplit('/', 1)[-1]))
+    name = unquote(urlsplit(url).path.rsplit('/', 1)[-1])
+    if build_log and EPOCH_BUILD_LOG.fullmatch(name):
+        # Preserve the publisher's epoch in a portable material filename.
+        return name.replace(':', '%3A')
+    return debian.basename(name)
 
 
 class OfficialRedirect(HTTPRedirectHandler):
@@ -113,8 +119,9 @@ class Downloader:
                 final = official_url(response.geturl(), api=api)
                 require(response.status == 200, 'Original Launchpad request did not return HTTP 200')
                 encoding = response.headers.get('Content-Encoding', 'identity').lower()
+                original_log_name = artifact_name(url, build_log=True) if build_log else ''
                 encoded_log = (build_log and not api and encoding in ('gzip', 'x-gzip') and
-                               artifact_name(url) == artifact_name(final) and artifact_name(url).endswith('.gz'))
+                               original_log_name == artifact_name(final, build_log=True) and original_log_name.endswith('.gz'))
                 require(encoding == 'identity' or encoded_log,
                         'Encoded HTTP responses cannot replace original artifact bytes')
                 length = response.headers.get('Content-Length')
@@ -429,7 +436,7 @@ def collect(system_sources, series, output, project):
             for field, limit, suffix in (('changesfile_url', MAX_CONTROL, '.changes'),
                                           ('buildinfo_url', MAX_CONTROL, '.buildinfo'),
                                           ('build_log_url', MAX_LOG, None)):
-                name = artifact_name(build_record[field])
+                name = artifact_name(build_record[field], build_log=field == 'build_log_url')
                 require(suffix is None or name.endswith(suffix), 'Original build artifact has an unexpected file type')
                 path = directory / 'originals' / name
                 downloader.fetch(build_record[field], path, limit=limit, build_log=field == 'build_log_url')
