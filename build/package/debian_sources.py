@@ -20,6 +20,17 @@ VERSION = re.compile(r'[0-9][A-Za-z0-9.+:~\-]*')
 SHA256 = re.compile(r'[0-9a-f]{64}')
 MAX_FILE = 1024 * 1024 * 1024
 
+SYSTEMD_ARCHIVE = '96e75bd08c57ad401677456fb88ef54a9f05bb1695693013bc6ecce839640fd5'
+SYSTEMD_NATIVE_PATHS = {
+    r'test/fuzz/fuzz-unit-file/dm-back\x2dslash.swap': (216, '07eabf4d343e5e6447ae09a07888d8a10635dced4755918833a67c7ea35e4766'),
+    'test/test-journals/corrupted/id:000000,sig:06,src:000711,time:110015157,execs:33104794,op:MOpt_havoc,rep:2.zst':
+        (1461, '2bf56b671138380e654a512debbab4b240e9d28197483d45ded8bfd399f47cc4'),
+    'test/test-journals/corrupted/id:000000,src:000031,time:210669947,execs:34191940,op:havoc,rep:32.zst':
+        (2969, 'e85506c0db97f3b77761e9c8a362434eeacc20e5856dbd05099de10fe5b5a380'),
+    r'units/system-systemd\x2dcryptsetup.slice': (468, '68dc6e85631e077f2bc751352459823844911b93b7ba2afd95d96c893222bb50'),
+    r'units/system-systemd\x2dveritysetup.slice': (463, '1c6d548fc0c321cc8360fa294daaa15e62307a9c396a7d7de0cdfbe438591267'),
+}
+
 
 def require(condition, message):
     if not condition:
@@ -170,6 +181,16 @@ def copyright_identity(root, inputs):
     return {'size': size, 'sha256': checksum.hexdigest()}
 
 
+def native_paths(provenance):
+    # Keep literal Unix names from this checked Ubuntu systemd upstream
+    # archive. The debian patch replay must preserve these exact files too.
+    if provenance['package'] != 'systemd' or not any(item['name'] == 'systemd_255.4.orig.tar.gz' and
+            item['sha256'] == SYSTEMD_ARCHIVE for item in provenance['archives']):
+        return {}
+    return {name: {'type': 'file', 'mode': 0o644, 'size': size, 'sha256': digest}
+            for name, (size, digest) in SYSTEMD_NATIVE_PATHS.items()}
+
+
 def extract_source(specification, destination, inventory, *, execute=None):
     provenance, originals = validate_source(specification)
     destination = Path(destination)
@@ -214,4 +235,9 @@ def extract_source(specification, destination, inventory, *, execute=None):
     require((destination / 'debian/changelog').read_text(encoding='utf-8').splitlines()[0]
             .startswith(provenance['package'] + ' (' + provenance['version'] + ') '),
             'Extracted Debian changelog disagrees with the exact source description')
-    return provenance, inventory(destination), originals
+    reviewed = native_paths(provenance)
+    files = inventory(destination, path_profile=reviewed) if reviewed else inventory(destination)
+    require(set(reviewed) <= {item['path'] for item in files}, 'The original systemd source lost a reviewed Linux path')
+    if reviewed:
+        provenance['nativeLinuxPaths'] = reviewed
+    return provenance, files, originals

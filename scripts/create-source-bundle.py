@@ -86,9 +86,9 @@ def read_json(path, limit=64 * 1024**2):
     return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
 
 
-def relative(value):
+def relative(value, reviewed=()):
     require(isinstance(value, str) and value and not value.startswith("/") and
-            not any(c in value for c in ("\\", ":", "\0")) and
+            (not any(c in value for c in ("\\", ":")) or (sys.platform == "linux" and value in reviewed)) and
             all(ord(c) >= 32 for c in value) and len(value.encode()) <= 4096 and
             all(part not in ("", ".", "..") for part in value.split("/")),
             f"Unsafe relative path: {value!r}")
@@ -125,6 +125,9 @@ def header_license_api():
 
 
 def path_entries(profile):
+    if isinstance(profile, dict):
+        require(sys.platform == "linux", "Reviewed native source names require Linux")
+        return profile
     return header_path_api()["entries"](profile) if profile is not None else {}
 
 
@@ -148,7 +151,7 @@ def inventory(root, *, path_profile=None):
                 files.append(name)
         for name in sorted(files):
             path = Path(folder) / name
-            key = relative(path.relative_to(root).as_posix())
+            key = relative(path.relative_to(root).as_posix(), reviewed)
             check_unique_path(key, names, reviewed)
             info = path.lstat()
             if stat.S_ISLNK(info.st_mode):
@@ -164,7 +167,7 @@ def inventory(root, *, path_profile=None):
             total += item["size"]
             if key in reviewed:
                 require(all(item.get(field) == value for field, value in reviewed[key].items()),
-                        "A case-distinct Linux header differs from its exact original file: " + key)
+                        "A reviewed Linux source path differs from its exact original file: " + key)
             require(total <= MAX_TREE and len(result) < MAX_FILES, "Source input exceeds collection bounds")
             result.append(item)
     for item in result:
@@ -399,19 +402,18 @@ def extract_tar(archive, destination, prefix="", *, path_profile=None):
             name = member.name.removeprefix("./").rstrip("/")
             if not name:
                 continue
-            relative(name)
             if prefix:
                 if name == prefix and member.isdir():
                     directories.append((destination, archive_mtime_ns(member)))
                     continue
                 require(name.startswith(prefix + "/"), "Source archive has an entry outside the selected root")
                 name = name[len(prefix) + 1:]
-            relative(name)
+            relative(name, reviewed)
             check_unique_path(name, names, reviewed)
             count += 1
             require(count <= MAX_FILES and member.size <= MAX_FILE, "Source archive exceeds bounds")
             if name in reviewed:
-                require(member.isfile(), "A case-distinct Linux header must remain an original regular file")
+                require(member.isfile(), "A reviewed Linux source path must remain an original regular file")
             path = destination / name
             ensure_parents(destination, path)
             if member.isdir():
@@ -1516,11 +1518,13 @@ class Collector:
         return {"treeSha256": tree_digest(actual), "files": actual, "products": products}
 
     def archive_path_profile(self):
+        paths = {item["path"] + "/" + name: value for item in self.components.values()
+                 for name, value in item["source"].get("nativeLinuxPaths", {}).items()}
         helper = header_path_api()
         identifier = helper["COMPONENT"]
         component = self.components.get(identifier)
         if component is None:
-            return None
+            return paths or None
         pin = self.pins[identifier]
         helper["source_profile"](identifier, pin, self.platform)
         require(component["path"] == "sources/" + identifier and
@@ -1528,7 +1532,7 @@ class Collector:
                 component["source"].get("sourcePathProfile") == helper["PROFILE_RECORD"] and
                 helper["source_inventory"](identifier, pin, self.sources / identifier, globals()) == component["files"],
                 "Source archiving requires the unchanged complete original Linux header component")
-        return helper["BUNDLE"]
+        return {**path_entries(helper["BUNDLE"]), **paths} if paths else helper["BUNDLE"]
 
     def finish(self):
         require(self.plan.get("schemaVersion") == 1 and "complete" not in self.plan and

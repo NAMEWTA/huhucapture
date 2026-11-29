@@ -191,6 +191,10 @@ libxcb 的 Ubuntu 源包通过 `debian/rules` 在构建时连接 `debian/copyrig
 和上游 `COPYING`。收集器保留这两份原文，复现已核对的连接规则，并校验生成内容
 与实际包的版权文件一致。
 
+systemd 255.4 的原始上游档案包含 Linux 可用的反斜杠和冒号文件名。Linux 源码包
+保留经审查的五个完整路径、字节和文件模式。此规则绑定上游档案 SHA-256，打包后
+在 Linux 上重新解包核对。
+
 输出 `source-plan.json` 可作为来源装配器的额外 `--inputs`。组件采用
 `debian-source` 类型，由正式收集器重新核对原 index、`.dsc`、每个归档，再实际
 提取；不会重新打包一个 tar 并把自算哈希充当独立发行方 pin。系统组件使用
