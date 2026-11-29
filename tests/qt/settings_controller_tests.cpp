@@ -529,6 +529,23 @@ void unavailableContracts(const QString& root, const QString& executable, const 
     require(startupBytes().isNull(), "Unavailable shortcut inspection does not modify startup");
     render(*window, artifacts, QStringLiteral("settings-shortcut-unavailable")); controller.shutdown();
 }
+
+void oneShotContracts(const QString& root, const QString& executable)
+{
+    config::SettingsStore store(QDir(root).filePath(QStringLiteral("one-shot-config.json")));
+    require(store.load().ok(), "Load an isolated one-shot settings store");
+    localization::LanguageCatalog catalog(languagePaths(root));
+    require(catalog.load(QStringLiteral("zh-CN")).usable, "Load the default language for one-shot capture");
+    app::SettingsController controller(store, catalog, executable);
+    int errors{};
+    QObject::connect(&controller, &app::SettingsController::operationFailed, &controller, [&](const QString&) { ++errors; });
+    require(controller.initialize(false), "Initialize one-shot settings with global shortcuts disabled");
+    controller.setApplicationCaptureActive(true);
+    controller.setApplicationCaptureActive(false);
+    require(errors == 0 && !controller.captureShortcutAvailable(),
+        "One-shot capture changes do not contact the disabled global shortcut backend or produce a warning");
+    controller.shutdown(); waitFor([&] { return !controller.busy(); }, "One-shot settings shut down normally");
+}
 }
 
 int main(int argc, char** argv)
@@ -574,6 +591,7 @@ int main(int argc, char** argv)
         require(QFile::copy(QCoreApplication::applicationFilePath(), executable), "Copy the actual executable to a spaced Unicode path");
         require(QFile::setPermissions(executable, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner), "Make the actual copied test executable runnable");
         require(desktop::persistentLaunchExecutable(executable), "Actual persistent executable validation succeeds");
+        oneShotContracts(directory.path(), executable);
         if (startupOnly) startupContracts(directory.path(), executable);
         else if (unavailable) unavailableContracts(directory.path(), executable, artifacts);
         else { nativeContracts(directory.path()); startupContracts(directory.path(), executable); controllerContracts(directory.path(), executable, artifacts); }

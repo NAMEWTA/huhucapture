@@ -350,6 +350,7 @@ void SettingsController::setApplicationCaptureActive(bool active)
 {
     if (state_->stopping || state_->applicationCaptureActive == active) return;
     state_->applicationCaptureActive = active;
+    if (!state_->shortcutsEnabled) return;
     const auto failure = state_->shortcut.setCaptureActive(active || state_->captureActive);
     if (failure) Q_EMIT operationFailed(shortcutMessage(state_->catalog, failure.code));
 }
