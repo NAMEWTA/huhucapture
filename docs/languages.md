@@ -2,7 +2,7 @@
 
 [项目首页](../README.md) · [English guide](readme.en-us.md)
 
-当前正式发行仍为 v0.0.5 Windows 产品。以下 Windows 目录规则在 Qt 迁移中继续保留；Linux 规则由共享语言服务实现，其资源测试不等于 Linux 产品已经发布。
+Windows 和 Linux 共用 Qt 语言服务。Windows 沿用便携目录优先的规则，Linux 从用户数据目录加载外部语言。
 
 ## 安装与目录优先级
 

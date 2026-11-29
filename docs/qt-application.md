@@ -1,8 +1,8 @@
 # 统一 Qt 应用宿主
 
-本页描述 `HUHUCAPTURE_BUILD_APP=ON` 实际编译的应用，以及自动化验证的范围。
-它继续执行 [Issue #5](https://github.com/NAMEWTA/huhucapture/issues/5)，不替代该 Issue 的
-P12 验收。正式版本仍为 v0.0.5；旧 Ling 产品及其回归入口在 P12 通过前保留。
+`HUHUCAPTURE_BUILD_APP=ON` 构建 Windows x64 和 Linux amd64 共用的 Qt 应用。
+[Qt 迁移说明](qt-migration.md)提供旧版 Windows 更新桥接的入口，[验证说明](validation.md)记录了
+自动化覆盖和实体环境验收的边界。
 
 ## 实际入口与所有权
 
