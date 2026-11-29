@@ -187,6 +187,10 @@ python scripts/collect-system-source-materials.py \
 copyright，以及原 runtime 收集的 common-license 文本。binNMU 的二进制版本与
 源码版本分别核对，不能简单删后缀或假设两者相同。
 
+libxcb 的 Ubuntu 源包通过 `debian/rules` 在构建时连接 `debian/copyright.debian`
+和上游 `COPYING`。收集器保留这两份原文，复现已核对的连接规则，并校验生成内容
+与实际包的版权文件一致。
+
 输出 `source-plan.json` 可作为来源装配器的额外 `--inputs`。组件采用
 `debian-source` 类型，由正式收集器重新核对原 index、`.dsc`、每个归档，再实际
 提取；不会重新打包一个 tar 并把自算哈希充当独立发行方 pin。系统组件使用

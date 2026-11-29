@@ -140,6 +140,36 @@ def validate_source(specification):
             'archives': [{'name': name, **value} for name, value in sorted(archives.items())]}, originals
 
 
+def copyright_inputs(root):
+    original = root / 'debian/copyright'
+    if original.exists() or original.is_symlink():
+        return ('debian/copyright',)
+    rules = root / 'debian/rules'
+    # libxcb assembles its binary-package notice at dh_installdocs time.
+    # Reproduce the reviewed concatenation without executing package rules.
+    if re.search(rb'^override_dh_installdocs: debian/copyright\.debian COPYING\n\tcat \$\+ > debian/copyright$',
+                 rules.read_bytes(), re.MULTILINE):
+        return ('debian/copyright.debian', 'COPYING')
+    return ()
+
+
+def copyright_identity(root, inputs):
+    require(inputs, 'The original Debian copyright inputs are missing')
+    checksum = hashlib.sha256()
+    size = 0
+    for name in inputs:
+        path = root / name
+        expected = identity(path)
+        require(path.resolve(strict=True).is_relative_to(root.resolve()) and size + expected['size'] <= 16 * 1024 * 1024,
+                'Original Debian copyright input escapes its source tree or is oversized')
+        data = path.read_bytes()
+        require(len(data) == expected['size'] and hashlib.sha256(data).hexdigest() == expected['sha256'],
+                'Original Debian copyright input changed during reproduction')
+        checksum.update(data)
+        size += len(data)
+    return {'size': size, 'sha256': checksum.hexdigest()}
+
+
 def extract_source(specification, destination, inventory, *, execute=None):
     provenance, originals = validate_source(specification)
     destination = Path(destination)
@@ -175,10 +205,12 @@ def extract_source(specification, destination, inventory, *, execute=None):
             'The actual Debian source extractor changed while running')
     require(all(identity(path) == expected for path, expected in originals),
             'Original Debian source package changed during extraction')
-    for name in ('debian/rules', 'debian/changelog', 'debian/copyright'):
+    for name in ('debian/rules', 'debian/changelog'):
         path = destination / name
         require(path.is_file() and not path.is_symlink() and path.stat().st_size,
                 'Extracted Debian source lacks its original build recipe or notice: ' + name)
+    notice = copyright_inputs(destination)
+    provenance['copyright'] = {'inputs': list(notice), **copyright_identity(destination, notice)}
     require((destination / 'debian/changelog').read_text(encoding='utf-8').splitlines()[0]
             .startswith(provenance['package'] + ' (' + provenance['version'] + ') '),
             'Extracted Debian changelog disagrees with the exact source description')

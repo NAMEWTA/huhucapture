@@ -158,8 +158,11 @@ def collect(collector, system, builds, build_report_path):
         result = {'package': package, 'source': identifier, 'sourceIndex': source_anchor,
                   'binaryIndex': anchor, 'build': publish, 'outputs': list(files.values())}
         if notice_pin:
-            source_notice = collector.sources / identifier / 'debian/copyright'
-            if notice_verified or debian.identity(source_notice) == notice_pin:
+            source_notice = collector.components[identifier]['source']['copyright']
+            source_matches = all(source_notice[key] == value for key, value in notice_pin.items())
+            if len(source_notice['inputs']) > 1:
+                require(source_matches, 'Generated Ubuntu copyright does not match the installed notice: ' + name)
+            if notice_verified or source_matches:
                 require(debian.identity(proof.material(retained_notice)) == notice_pin,
                         'Retained Ubuntu copyright differs from its original source/package bytes')
                 result['copyright'] = {'path': copyright_source, 'material': retained_notice, **notice_pin}
