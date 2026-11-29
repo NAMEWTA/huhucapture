@@ -121,6 +121,12 @@ def installed_notice_origins(name, candidates):
     if notice.startswith(crate_prefix):
         expected = {'component': 'rust-vendor', 'path': notice.removeprefix(crate_prefix)}
         return [candidate for candidate in candidates if candidate == expected]
+    for prefix in ('runtime/', 'collected-native/native/'):
+        if notice.startswith(prefix):
+            component, _, path = notice.removeprefix(prefix).partition('/')
+            if component in ('ffmpeg', 'x264'):
+                expected = {'component': component, 'path': path}
+                return [candidate for candidate in candidates if candidate == expected]
     rust_prefix = 'collected-rust-toolchain/rust-toolchain/rust-src/'
     if notice.startswith(rust_prefix):
         compact_path = notice.removeprefix(rust_prefix)

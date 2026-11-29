@@ -54,6 +54,10 @@ class SourceReceiptsTests(unittest.TestCase):
             'collected-rust/rust/crates/example-1.0.0/LICENSE': ('rust-vendor', 'example-1.0.0/LICENSE'),
             'collected-rust-toolchain/rust-toolchain/rust-src/' + compact + '/LICENSE':
                 ('rust-toolchain-source', rust_path),
+            'runtime/ffmpeg/COPYING.GPLv2': ('ffmpeg', 'COPYING.GPLv2'),
+            'runtime/x264/COPYING': ('x264', 'COPYING'),
+            'collected-native/native/ffmpeg/COPYING.GPLv2': ('ffmpeg', 'COPYING.GPLv2'),
+            'collected-native/native/x264/COPYING': ('x264', 'COPYING'),
         }
         expected, components = {}, {}
         for notice, (component, original) in pairs.items():
@@ -65,6 +69,9 @@ class SourceReceiptsTests(unittest.TestCase):
             components[component] = {'files': [{'path': original, 'type': 'file', **file}]}
             expected[name] = {'component': component, 'path': original}
         components['qttools'] = {'files': [{'path': 'LICENSES/Apache-2.0.txt', 'type': 'file', **file}]}
+        components['other-gpl-source'] = {'files': [
+            {'path': path, 'type': 'file', **file} for path in ('COPYING.GPLv2', 'COPYING')
+        ]}
         mapping, unresolved = source_plan['proposed_mapping'](payload, bundle.inventory(payload), components, {}, [])
         self.assertEqual(mapping, expected)
         self.assertEqual(unresolved, [])
