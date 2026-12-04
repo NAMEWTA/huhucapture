@@ -1,0 +1,13 @@
+3c97947891e87626a9e58a2819215f07b3beafc4ea38e5e1f30470b2247ab886  build-info-linux-amd64.json
+9831406512cac1d4e7e8c5f86363dfaf5104ebfb60d2d9d2758b1d4360a3a093  build-info-windows-x64.json
+8c6ef349d3c5695a43930ad7c983fb81f9e0d9ddbe0f0f63c677cbc288d0cea6  huhucapture-v0.0.1-linux-amd64-debug.tar.zst
+90128c2d9d809afd4841f4b9832fc7c805c04ab1fae01fadd90c37a9cfb52d70  huhucapture-v0.0.1-linux-amd64-source-manifest.json
+d6205e5d114dabea8d4908e203dfd0b78e66e7ca1a121af524088d34574f64ad  huhucapture-v0.0.1-linux-amd64-sources.tar.gz
+e2464951e8e7c334a039ba2c50834599d810359e6281805346901118f07d443f  huhucapture-v0.0.1-linux-amd64.AppImage
+6fb8b1d3323a58938cc190f3a2f58f1e2e6cf424f64b9fbb32c28bd701447d38  huhucapture-v0.0.1-linux-amd64.deb
+84787d6f3bf36128916a8447c226faef7ec633d28f4fce86c094c2d9b2d17b3d  huhucapture-v0.0.1-windows-x64-setup.exe
+bc6949962c5925b3a32eb8835d0ae80821165b370c78582d0c335a36df20c53c  huhucapture-v0.0.1-windows-x64-source-manifest.json
+9b0e2c95a5b41dcb47af2051a7303bb448d61ee53c49fae9a1e92fb6976eb172  huhucapture-v0.0.1-windows-x64-sources.tar.gz
+9c8f9cc3c4c559d674aba208b813b684f297c9e900330710ce25e340102516c3  huhucapture-v0.0.1-windows-x64-symbols.zip
+79d2ea1313206e9019ed22b5986573649067bd632dd3c229dc8e1e6f8448d37a  huhucapture-v0.0.1-windows-x64.zip
+4d8bf0bc82bb278fe0271141938136c8c95b4b0b1d0ebcec8a11cc4a61a27fcf  release-manifest.json

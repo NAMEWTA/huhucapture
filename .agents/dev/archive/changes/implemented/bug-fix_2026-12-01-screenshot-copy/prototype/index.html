@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>截图复制走查 · huhucapture</title>
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #fff;
+    --background: #f5f5f7;
+    --ink: #1d1d1f;
+    --muted: #636366;
+    --border: #dedee3;
+    --blue: #0066cc;
+    --selection: #53a5ff;
+    --canvas: #24262a;
+    --failure: #a61d24;
+    font: 14px/1.5 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--background);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; }
+  button, select, textarea { font: inherit; }
+  button, select {
+    min-height: 32px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 4px 10px;
+    background: var(--paper);
+    color: var(--ink);
+  }
+  button:not(:disabled), select:not(:disabled) { cursor: pointer; }
+  button:hover:not(:disabled) { background: #f0f5fb; }
+  button:disabled { color: #777780; }
+  button:focus-visible, textarea:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 3px;
+  }
+  button.primary { background: var(--blue); border-color: var(--blue); color: white; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #0056ae; }
+  button.primary:disabled { background: #e7e9ed; border-color: var(--border); color: var(--muted); }
+  main { width: min(1120px, 100%); margin: auto; padding: 30px clamp(14px, 4vw, 36px); }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 25px; line-height: 1.25; font-weight: 650; }
+  h2 { font-size: 15px; font-weight: 650; }
+  .lead { color: var(--muted); margin-top: 7px; }
+  #controls {
+    display: flex; align-items: end; flex-wrap: wrap; gap: 12px;
+    margin: 20px 0 16px; padding: 14px;
+    border: 1px solid var(--border); border-radius: 12px; background: var(--paper);
+  }
+  #controls label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+  #controls select { min-width: 150px; font-size: 14px; }
+  #reset { margin-inline-start: auto; }
+  #workbench {
+    background: var(--paper);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .window-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    min-height: 44px; padding: 5px 12px 5px 16px; border-bottom: 1px solid var(--border);
+  }
+  #workbench h2 { overflow-wrap: anywhere; }
+  #workbench-content { display: flex; flex-wrap: wrap; align-items: stretch; }
+  #surface {
+    position: relative;
+    flex: 1 1 380px;
+    min-width: 0;
+    min-height: 302px;
+    background: var(--canvas);
+    color: white;
+    overflow: hidden;
+    touch-action: none;
+  }
+  #workbench[data-path="capture"][data-stage="ready"] #surface { cursor: crosshair; }
+  #workbench[data-stage="pending"] #surface { cursor: default; }
+  #source-image {
+    position: absolute; inset: 12% 10%;
+    display: grid; align-content: start; gap: 11px;
+    padding: clamp(12px, 4vw, 28px);
+    color: #23354d; border-radius: 5px;
+    background: linear-gradient(145deg, #f8e2e3 12%, #f5e1ed 56%, #f6ece0 100%);
+  }
+  #source-image strong { font-size: clamp(15px, 3vw, 21px); }
+  .image-line {
+    width: var(--size); height: 7px; border-radius: 2px;
+    background: #47708236;
+  }
+  #selection {
+    position: absolute;
+    border: 1px solid var(--selection);
+    box-shadow: 0 0 0 1400px #0007;
+    pointer-events: none;
+  }
+  #selection::after, #selection::before {
+    position: absolute; width: 6px; height: 6px;
+    background: var(--selection); content: "";
+  }
+  #selection::before { top: -3px; left: -3px; }
+  #selection::after { bottom: -3px; right: -3px; }
+  #annotation-box {
+    width: 42%; height: 39%; border: 2px solid #00756d;
+    position: absolute; bottom: 17%; left: 28%;
+    pointer-events: none;
+  }
+  #annotation-box span, .note-id {
+    display: inline-grid; place-items: center;
+    background: #00756d; color: white;
+    min-width: 21px; height: 21px; border-radius: 50%;
+    font-weight: 650;
+  }
+  #workbench[data-path="scroll"] #source-image { inset: 7% 25%; gap: 16px; }
+  #notes {
+    flex: 0 1 290px;
+    min-width: min(250px, 100%);
+    padding: 13px 14px;
+    border-left: 1px solid var(--border);
+    background: #f5f7fa;
+  }
+  #note-label { display: flex; align-items: center; gap: 8px; margin: 0 0 9px; font-weight: 600; }
+  #note {
+    display: block; width: 100%; min-height: 138px; padding: 8px;
+    border: 1px solid var(--border); border-radius: 8px; resize: vertical; color: var(--ink);
+    background: var(--paper);
+  }
+  #note:read-only { background: #efeff1; }
+  #toolbar {
+    min-height: 55px; display: flex; align-items: center; justify-content: flex-end;
+    gap: 8px; padding: 5px 12px; border-top: 1px solid var(--border);
+  }
+  #toolbar button { min-height: 44px; min-width: 70px; }
+  #image-status {
+    position: absolute; z-index: 1; left: 12px; bottom: 12px;
+    max-width: min(500px, calc(100% - 24px)); padding: 8px;
+    border-radius: 5px; background: #000c; color: white;
+    font-size: 12px; overflow-wrap: anywhere;
+  }
+  #image-status[data-kind="error"] { background: #fff1f0; color: var(--failure); }
+  #workbench[data-path="editor"] #image-status:not([data-kind="error"]) { background: #f1f5f9; color: #334155; }
+  #finished {
+    min-height: 230px; padding: 24px;
+    display: grid; align-content: center; justify-items: center;
+    gap: 10px; text-align: center; background: #f6f7f9;
+  }
+  #finished p { color: var(--muted); }
+  .outcomes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 16px; }
+  .panel { min-height: 124px; padding: 13px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--paper); }
+  .panel-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  #clipboard-result { min-height: 42px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .placeholder { color: var(--muted); }
+  #history-list { list-style: none; padding: 0; margin: 0; }
+  #history-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; }
+  #history-list li + li { border-top: 1px solid var(--border); }
+  #history-list button { font-size: 12px; }
+  #shortcut-help { color: var(--muted); padding: 9px 14px 11px; }
+  @media (max-width: 660px) {
+    .outcomes { grid-template-columns: 1fr; }
+    #notes { flex-basis: 100%; border: 0; border-top: 1px solid var(--border); }
+    #reset { margin-inline-start: 0; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>截图复制</h1>
+  <p class="lead">交互原型。归档、剪贴板与耗时均使用模拟数据。</p>
+  <section id="controls" aria-label="演示设置">
+    <label>输出入口
+      <select id="mode">
+        <option value="capture">框选截图</option>
+        <option value="editor">编辑器</option>
+        <option value="scroll">长截图成图</option>
+      </select>
+    </label>
+    <label>模拟结果
+      <select id="outcome">
+        <option value="fast">快速完成</option>
+        <option value="slow">等待后完成</option>
+        <option value="archive">归档写入失败</option>
+        <option value="clipboard">归档后剪贴板被占用</option>
+        <option value="render" disabled>批注导出超出预算</option>
+      </select>
+    </label>
+    <button id="reset" type="button">重置演示</button>
+  </section>
+  <section id="workbench" tabindex="0" aria-labelledby="window-title">
+    <div class="window-bar">
+      <h2 id="window-title">框选截图</h2>
+      <button id="close-action" type="button">关闭</button>
+    </div>
+    <div id="workbench-content">
+      <div id="surface" aria-label="截图原图和选区">
+        <div id="source-image" aria-hidden="true">
+          <strong>项目记录</strong>
+          <span class="image-line" style="--size:80%"></span>
+          <span class="image-line" style="--size:59%"></span>
+          <span class="image-line" style="--size:72%"></span>
+          <span class="image-line" style="--size:45%"></span>
+        </div>
+        <div id="selection" aria-hidden="true"></div>
+        <div id="annotation-box" aria-hidden="true" hidden><span>1</span></div>
+        <div id="image-status" role="status" aria-live="polite" hidden></div>
+      </div>
+      <div id="notes" hidden>
+        <label id="note-label" for="note"><span class="note-id">1</span>批注</label>
+        <textarea id="note" spellcheck="false"></textarea>
+      </div>
+    </div>
+    <div id="toolbar">
+      <button id="edit-action" type="button">图像标记</button>
+      <button id="copy-action" type="button" class="primary">复制</button>
+    </div>
+    <p id="shortcut-help">拖出选区后点击复制，也可以在选区内双击或按 Enter。</p>
+    <div id="finished" hidden>
+      <h2 id="finished-title"></h2>
+      <p id="finished-detail"></p>
+      <button id="start-again" type="button">再次演示</button>
+    </div>
+  </section>
+  <div class="outcomes">
+    <section class="panel" aria-labelledby="receiver-title">
+      <div class="panel-bar">
+        <h2 id="receiver-title">模拟接收窗口</h2>
+        <button id="paste-button" type="button">粘贴</button>
+      </div>
+      <p id="clipboard-result" class="placeholder" role="status">粘贴查看接收方能读到的内容。</p>
+    </section>
+    <section class="panel" aria-labelledby="history-title">
+      <div class="panel-bar"><h2 id="history-title">本次归档</h2></div>
+      <p id="empty-history" class="placeholder">暂无本次归档。</p>
+      <ul id="history-list"></ul>
+    </section>
+  </div>
+</main>
+<script>
+  "use strict";
+
+  const find = (id) => document.getElementById(id);
+  const mode = find("mode");
+  const outcome = find("outcome");
+  const workbench = find("workbench");
+  const surface = find("surface");
+  const feedback = find("image-status");
+  const note = find("note");
+  const copy = find("copy-action");
+  const paste = find("clipboard-result");
+  const history = find("history-list");
+  const labels = {
+    capture: "框选截图",
+    editor: "编辑器",
+    scroll: "长截图预览",
+  };
+  const help = {
+    capture: "拖出选区后点击复制，也可以在选区内双击或按 Enter。",
+    editor: "编辑批注后点击复制。备注输入框获得焦点时，Ctrl+C 仍复制文字。",
+    scroll: "长图已成图。点击复制或按 Ctrl+C。",
+  };
+  const defaultNote = "检查这块区域的原图和批注编号。\n复制后的图片应包含这两行说明。";
+  const defaultSelection = { x: .18, y: .2, w: .64, h: .57 };
+  const feedbackDelay = 150;
+  let state;
+  let drag = null;
+
+  function freshState(path = "capture") {
+    return {
+      path, stage: "ready", selection: { ...defaultSelection }, note: defaultNote,
+      clipboard: null, archives: [], pending: null, message: "", messageKind: "",
+      closeMessage: "",
+    };
+  }
+
+  function renderHistory() {
+    find("empty-history").hidden = state.archives.length > 0;
+    history.replaceChildren(...state.archives.slice().reverse().map((item) => {
+      const row = document.createElement("li");
+      const name = document.createElement("span");
+      name.textContent = item.filename;
+      const copyArchive = document.createElement("button");
+      copyArchive.type = "button";
+      copyArchive.textContent = "复制归档";
+      copyArchive.disabled = Boolean(state.pending);
+      copyArchive.addEventListener("click", () => {
+        if (!state.pending) {
+          state.clipboard = item;
+          showPaste();
+        }
+      });
+      row.append(name, copyArchive);
+      return row;
+    }));
+  }
+
+  function renderSelection() {
+    const { x, y, w, h } = state.selection;
+    const selected = find("selection");
+    selected.style.left = (x * 100) + "%";
+    selected.style.top = (y * 100) + "%";
+    selected.style.width = (w * 100) + "%";
+    selected.style.height = (h * 100) + "%";
+  }
+
+  function render() {
+    const { path, stage, message, messageKind } = state;
+    const pending = Boolean(state.pending);
+    const closed = stage === "closed";
+    workbench.dataset.path = path;
+    workbench.dataset.stage = stage;
+    find("window-title").textContent = labels[path];
+    find("workbench-content").hidden = closed;
+    find("toolbar").hidden = closed;
+    find("shortcut-help").hidden = closed;
+    find("shortcut-help").textContent = help[path];
+    find("close-action").hidden = closed;
+    find("finished").hidden = !closed;
+    find("finished-title").textContent = state.closeMessage;
+    find("finished-detail").textContent = state.closeMessage === "复制完成"
+      ? "在模拟接收窗口粘贴，查看新的图片。" : "可从已提交的归档找回成图。";
+    find("notes").hidden = path !== "editor";
+    note.readOnly = pending;
+    find("annotation-box").hidden = path !== "editor";
+    find("selection").hidden = path !== "capture";
+    renderSelection();
+    find("edit-action").hidden = path !== "capture";
+    find("edit-action").disabled = pending;
+    copy.disabled = pending;
+    feedback.textContent = message;
+    feedback.dataset.kind = messageKind;
+    feedback.hidden = !message;
+    mode.value = path;
+    mode.disabled = pending;
+    outcome.disabled = pending;
+    outcome.querySelector('[value="render"]').disabled = path !== "editor";
+    renderHistory();
+  }
+
+  function showPaste() {
+    paste.classList.remove("placeholder");
+    const image = state.clipboard;
+    if (!image) {
+      paste.textContent = "剪贴板仍是之前的内容。";
+      return;
+    }
+    paste.textContent = image.filename + "\n" + image.description + (image.note ? "\n批注 1\n" + image.note : "");
+  }
+
+  function later(job, delay, callback) {
+    setTimeout(() => {
+      if (state.pending === job) callback();
+    }, delay);
+  }
+
+  function archive(job) {
+    const suffix = state.archives.length ? "-" + String(state.archives.length).padStart(3, "0") : "";
+    job.saved = {
+      filename: "20261201-142503" + suffix + ".png",
+      description: job.path === "scroll" ? "完整长图" : job.path === "editor" ? "原图与完整批注"
+        : "选区 " + Math.round(job.selection.w * 1920) + " × " + Math.round(job.selection.h * 1080),
+      note: job.path === "editor" ? (job.note || "（无备注）") : "",
+    };
+    state.archives.push(job.saved);
+    renderHistory();
+  }
+
+  function requestCopy() {
+    if (state.stage !== "ready") return;
+    const scenario = outcome.value;
+    const job = {
+      path: state.path, note: state.note, selection: { ...state.selection }, saved: null,
+    };
+    state.pending = job;
+    state.stage = "pending";
+    state.message = "";
+    render();
+    workbench.focus();
+    if (job.path !== "scroll") {
+      later(job, feedbackDelay, () => {
+        state.message = "正在准备选区图像…";
+        state.messageKind = "progress";
+        render();
+      });
+    }
+    const fast = scenario === "fast";
+    if (scenario === "archive" || scenario === "render") {
+      later(job, 520, () => finishCopy(job, scenario === "archive" ? "无法写入文档目录。" : "导出失败，批注内容已保留。"));
+      return;
+    }
+    later(job, fast ? 50 : 480, () => archive(job));
+    later(job, fast ? 95 : 1500, () => finishCopy(job, scenario === "clipboard"
+      ? "剪贴板被占用。已归档到 文档/huhucapture/" + job.saved.filename : ""));
+  }
+
+  function finishCopy(job, error) {
+    state.pending = null;
+    state.message = error;
+    state.messageKind = error ? "error" : "";
+    if (error) {
+      state.stage = "ready";
+      render();
+      copy.focus();
+      return;
+    }
+    state.stage = "closed";
+    state.clipboard = job.saved;
+    state.closeMessage = "复制完成";
+    render();
+    find("paste-button").focus();
+  }
+
+  function cancelOutput() {
+    if (state.stage === "closed") return;
+    const cancelEditor = state.path === "editor" && Boolean(state.pending);
+    state.pending = null;
+    state.message = "";
+    state.messageKind = "";
+    state.stage = cancelEditor ? "ready" : "closed";
+    if (cancelEditor) {
+      render();
+      note.focus();
+    } else {
+      state.closeMessage = "会话已关闭";
+      render();
+      find("start-again").focus();
+    }
+  }
+
+  function changePath(path) {
+    if (state.pending) return;
+    state.path = path;
+    state.stage = "ready";
+    state.message = "";
+    state.messageKind = "";
+    note.value = state.note;
+    if (path !== "editor" && outcome.value === "render") outcome.value = "fast";
+    render();
+    workbench.focus();
+  }
+
+  function reset() {
+    state = freshState();
+    drag = null;
+    outcome.value = "fast";
+    note.value = state.note;
+    paste.classList.add("placeholder");
+    paste.textContent = "粘贴查看接收方能读到的内容。";
+    render();
+  }
+
+  function point(event) {
+    const bounds = surface.getBoundingClientRect();
+    return {
+      x: Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width)),
+      y: Math.min(1, Math.max(0, (event.clientY - bounds.top) / bounds.height)),
+    };
+  }
+
+  mode.addEventListener("change", () => changePath(mode.value));
+  note.addEventListener("input", () => { state.note = note.value; });
+  copy.addEventListener("click", requestCopy);
+  find("close-action").addEventListener("click", cancelOutput);
+  find("paste-button").addEventListener("click", showPaste);
+  find("edit-action").addEventListener("click", () => {
+    changePath("editor");
+    note.focus();
+  });
+  find("start-again").addEventListener("click", () => changePath(state.path));
+  find("reset").addEventListener("click", reset);
+  surface.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || state.path !== "capture" || state.stage !== "ready") return;
+    drag = point(event);
+    surface.setPointerCapture(event.pointerId);
+  });
+  surface.addEventListener("pointerup", (event) => {
+    if (!drag) return;
+    const end = point(event);
+    const w = Math.abs(end.x - drag.x);
+    const h = Math.abs(end.y - drag.y);
+    if (w > .025 && h > .025) {
+      state.selection = { x: Math.min(drag.x, end.x), y: Math.min(drag.y, end.y), w, h };
+      state.message = "";
+      render();
+    }
+    drag = null;
+  });
+  surface.addEventListener("pointercancel", () => { drag = null; });
+  surface.addEventListener("dblclick", (event) => {
+    if (state.path !== "capture") return;
+    const { x, y } = point(event);
+    const rect = state.selection;
+    if (x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) requestCopy();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.target.matches("textarea, select, input")) return;
+    if (event.key === "Escape") {
+      cancelOutput();
+      return;
+    }
+    const plainEnter = event.key === "Enter" && !event.target.matches("button");
+    const shortcutCopy = event.ctrlKey && event.key.toLowerCase() === "c" && state.path !== "capture";
+    if (plainEnter || shortcutCopy) {
+      event.preventDefault();
+      requestCopy();
+    }
+  });
+  reset();
+</script>
+</body>
+</html>

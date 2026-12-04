@@ -1,0 +1,12 @@
+# Preserve the exact bytes used for the published and prototype evidence digests.
+bug-fix_2026-12-01-screenshot-copy/prototype/index.html -text
+process_2026-12-01-release-reset/source/release-manifest.json -text
+process_2026-12-01-release-reset/source/SHA256SUMS.txt -text
+refactor_2026-12-01-project-efficiency/source/release-manifest.json -text
+refactor_2026-12-01-project-efficiency/source/SHA256SUMS.txt -text
+feature_2026-12-02-screenshot-pin/source/release-manifest.json -text
+feature_2026-12-02-screenshot-pin/source/SHA256SUMS.txt -text
+feature_2026-12-02-lan-send/source/release-manifest.json -text
+feature_2026-12-02-lan-send/source/SHA256SUMS.txt -text
+bug-fix_2026-12-03-screenshot-border/source/release-manifest.json -text
+bug-fix_2026-12-03-screenshot-border/source/SHA256SUMS.txt -text

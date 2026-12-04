@@ -1,0 +1,4 @@
+interface:
+  display_name: "核对公开发行包"
+  short_description: "核对正式标签、来源提交、公开资产与四种实际安装包的字节"
+  default_prompt: "使用 $dev-verify-public-release 核对指定 huhucapture 发行的公开资产和四个安装包，给出可归档的回执。"

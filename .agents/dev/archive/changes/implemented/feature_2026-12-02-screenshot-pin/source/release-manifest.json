@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "product": "huhucapture",
+  "repository": "NAMEWTA/huhucapture",
+  "tag": "v0.0.3",
+  "version": "0.0.3",
+  "sourceCommit": "94dae5bd8ebf627f890d4d5c03fdf3598aa8e9eb",
+  "sourceDirty": false,
+  "developmentOnly": false,
+  "assets": [
+    {
+      "name": "huhucapture-v0.0.3-linux-amd64.AppImage",
+      "size": 56822544,
+      "sha256": "dcd12cbb3c961ba3571201b013cacb1b789f7ded38561bc07a6dd59438da995e",
+      "packageKind": "appimage",
+      "contentRoot": "appimage",
+      "platform": "linux",
+      "architecture": "amd64",
+      "minimumSystem": "Ubuntu 24.04 amd64",
+      "buildInfo": {
+        "name": "build-info-linux-amd64.json",
+        "size": 667055,
+        "sha256": "dbfbed46d639e4651753b293bbed53e843b100e9c7d264d920646758179cd226"
+      }
+    },
+    {
+      "name": "huhucapture-v0.0.3-linux-amd64.deb",
+      "size": 42521844,
+      "sha256": "81dfce909250d6aa0b813e350aa0872fd7eb588aff1002b7f4327460763bb794",
+      "packageKind": "deb",
+      "contentRoot": "deb",
+      "platform": "linux",
+      "architecture": "amd64",
+      "minimumSystem": "Ubuntu 24.04 amd64",
+      "buildInfo": {
+        "name": "build-info-linux-amd64.json",
+        "size": 667055,
+        "sha256": "dbfbed46d639e4651753b293bbed53e843b100e9c7d264d920646758179cd226"
+      }
+    },
+    {
+      "name": "huhucapture-v0.0.3-windows-x64-setup.exe",
+      "size": 20567900,
+      "sha256": "d40069b76cd71260d7834b2b2cc7e77076863790dfc638ccdaa91c70ddad4fef",
+      "packageKind": "installer",
+      "contentRoot": "installer",
+      "platform": "windows",
+      "architecture": "x64",
+      "minimumSystem": "Windows 10 1809 x64",
+      "buildInfo": {
+        "name": "build-info-windows-x64.json",
+        "size": 528970,
+        "sha256": "2af06f26e9ec6693fd1ac0128ed42a5c794b21491b32c577456be94c852750ab"
+      }
+    },
+    {
+      "name": "huhucapture-v0.0.3-windows-x64.zip",
+      "size": 36049170,
+      "sha256": "d0ee05c180188ce2e299bd20809310a84e6c535fd2becb185a68995c318ee022",
+      "packageKind": "portable-zip",
+      "contentRoot": "portable-zip",
+      "platform": "windows",
+      "architecture": "x64",
+      "minimumSystem": "Windows 10 1809 x64",
+      "buildInfo": {
+        "name": "build-info-windows-x64.json",
+        "size": 528970,
+        "sha256": "2af06f26e9ec6693fd1ac0128ed42a5c794b21491b32c577456be94c852750ab"
+      }
+    }
+  ]
+}

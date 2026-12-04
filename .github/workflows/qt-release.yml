@@ -1,0 +1,100 @@
+name: Publish one verified complete Qt release
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_commit:
+        description: 'Exact current main commit already validated by all native workflows'
+        type: string
+        required: true
+      application_run:
+        description: 'Successful main Qt application release_candidate run ID'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: huhucapture-stable-release
+  cancel-in-progress: false
+
+jobs:
+  admission:
+    if: github.ref == 'refs/heads/main' && github.repository == 'NAMEWTA/huhucapture'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      source_commit: ${{ steps.admit.outputs.source_commit }}
+      candidate_id: ${{ steps.admit.outputs.candidate_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.13.17'
+      - name: Admit only the successful canonical same-source formal candidate
+        id: admit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          APPLICATION_RUN: ${{ inputs.application_run }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import sys
+          import types
+          sys.path.insert(0, str(Path('scripts').resolve()))
+          path = Path('scripts/publish-qt-release.py').resolve()
+          release = types.ModuleType('release_admission'); release.__file__ = str(path)
+          exec(compile(path.read_bytes(), str(path), 'exec'), release.__dict__)
+          source = os.environ['SOURCE_COMMIT']; run = os.environ['APPLICATION_RUN']
+          release.require(release.package.meta.HEX40.fullmatch(source) is not None, 'Exact source SHA required')
+          release.require(release.command(['git', 'rev-parse', 'HEAD']).strip() == source, 'Requested source must be current main')
+          release.verify_workflows(source, run)
+          artifacts = []
+          for page in release.api(f'actions/runs/{run}/artifacts?per_page=100', pages=True):
+              artifacts += page['artifacts']
+          expected = f'qt-release-candidate-{source}'
+          matches = [item for item in artifacts if item['name'] == expected and item.get('expired') is False]
+          release.require(len(matches) == 1 and matches[0]['size_in_bytes'] > 0, 'One live formal candidate artifact is required')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as stream:
+              stream.write(f'source_commit={source}\ncandidate_id={matches[0]["id"]}\n')
+          print('Admitted exact formal aggregate artifact', matches[0]['id'], 'from successful run', run)
+          PY
+
+  publish:
+    needs: admission
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.admission.outputs.source_commit }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.13.17'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.admission.outputs.candidate_id }}
+          run-id: ${{ inputs.application_run }}
+          github-token: ${{ github.token }}
+          path: artifacts/release-candidate
+          merge-multiple: true
+      - name: Create one new tag and draft, verify every uploaded byte, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_COMMIT: ${{ needs.admission.outputs.source_commit }}
+          APPLICATION_RUN: ${{ inputs.application_run }}
+        run: |
+          python scripts/publish-qt-release.py publish --package artifacts/release-candidate --source-commit "$SOURCE_COMMIT" --application-run "$APPLICATION_RUN"

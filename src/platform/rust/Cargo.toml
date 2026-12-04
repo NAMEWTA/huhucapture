@@ -1,0 +1,20 @@
+[package]
+name = "huhucapture-native"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[lib]
+name = "huhucapture_native"
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+gifski = { git = "https://github.com/ImageOptim/gifski.git", rev = "1060eab4500a20f27e2fa3ab7e85473d0e921cbd", default-features = false, features = ["gifsicle"] }
+gif = { version = "=0.13.3", default-features = false, features = ["std"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.dev]
+debug = "line-tables-only"
