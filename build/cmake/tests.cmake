@@ -175,6 +175,25 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET huhucapture_recording AND TARGE
     endif()
 endif()
 if(TARGET huhucapture_application)
+    # Manual measurements need an isolated desktop. Keep their entry point
+    # out of the application, default builds and normal CTest runs.
+    add_executable(desktop_performance EXCLUDE_FROM_ALL
+        tests/qt/performance/probe.cpp
+        tests/qt/performance/editor.cpp
+        tests/qt/performance/desktop.cpp
+        tests/qt/performance/history.cpp
+        tests/qt/performance/recording.cpp
+        tests/qt/performance/scroll.cpp)
+    target_link_libraries(desktop_performance PRIVATE huhucapture_application)
+    target_include_directories(desktop_performance PRIVATE tests)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_link_libraries(desktop_performance PRIVATE PkgConfig::XCB_CAPTURE PkgConfig::XCB_SHORTCUT)
+    elseif(WIN32)
+        target_compile_definitions(desktop_performance PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    endif()
+    set_target_properties(desktop_performance PROPERTIES CXX_EXTENSIONS OFF)
+    add_test(NAME performance_report COMMAND "${Python3_EXECUTABLE}" -B
+        "${PROJECT_SOURCE_DIR}/tests/qt/performance/compare_tests.py")
     add_test(NAME package_metadata COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/package_metadata_tests.py")
     set_tests_properties(package_metadata PROPERTIES TIMEOUT 90)
     add_executable(qt_application_lifecycle tests/qt/application_lifecycle_tests.cpp)

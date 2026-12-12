@@ -24,7 +24,7 @@ Portal 会话必须活到 worker 返回。正常停止先请求 worker 的 stop 
 
 `PW_STREAM_FLAG_MAP_BUFFERS` 不保证每个 MemFd 的 `data` 都非空：固定 PipeWire `stream.c::impl_port_use_buffers` 还要求 `SPA_DATA_FLAG_MAPPABLE`。固定 Portal-wlr 0.8.1 的 SHM 分支却合法地提供 `type=MemFd, flags=0, data=null`。`adcf6972` 的真实 Sway/ext-image-copy-capture CI 已成功授权、进入 Streaming 并取到首 buffer，旧应用在此处拒绝，不能记为成功采流。
 
-[CpuPlaneMapping](../src/platform/linux/pipewire/CpuPlaneMapping.h) 对该实际 CPU FD 使用上游 `pw_map_range_init` 和 `mmap(PROT_READ, MAP_SHARED)`。先对同一个借用 FD 做 `fstat`，验证 regular SHM 存储、`mapoffset + maxsize` 实际长度、每帧预算及页对齐溢出；不通过路径重新打开文件，不改变原生 flags/data/fd，也不接管或关闭生产者描述符。已有 PipeWire 映射仍直接借用。临时映射只活到按行复制结束，在归还 `pw_buffer` 前解除；发布的 FrameLease 仅引用应用自有帧池。DMA-BUF 和无地址 MemPtr 仍明确失败。
+视频采集通过 [PipeWireMemFdMappings](../src/platform/linux/pipewire/PipeWireMemFdMappings.h) 借用可读映射，或复用同一授权池中的兼容映射，详见[范围检查和撤销规则](#旧-memfd-描述符的兼容映射)。单次映射的 [CpuPlaneMapping](../src/platform/linux/pipewire/CpuPlaneMapping.h) 仅用于 [FD 探针](../tests/platform/pipewire_fd_tests.cpp)。两种检查都不重新打开文件、不改写原生描述符，也不接管生产者 FD。DMA-BUF 和无地址的 MemPtr 仍明确失败。
 
 Portal-wlr 的 `screencast_common.c` 使用 `shm_open`、立即 `shm_unlink`、`ftruncate` 创建这类共享存储，并没有 memfd seals。因此本接缝不把 seal 作为合法 SHM 的前置条件；它依赖 PipeWire dequeue 所有权期间生产者保持 buffer 存储稳定，不能宣称抵御违反协议的并发截断。2026-11-25 的本地固定 1.6.11 测试已真实创建 MemFd 和 POSIX SHM，验证非页对齐 offset、逐字节内容、只读/不可执行映射、真实过短 FD 拒绝、预算、DMA 拒绝、原生 FD 保留、借用映射保留及作用域结束后的 `mincore(ENOMEM)`。同轮原有 socket/epoll/取消/截止检查通过。
 
@@ -66,13 +66,15 @@ Portal-wlr 的 `screencast_common.c` 使用 `shm_open`、立即 `shm_unlink`、`
 
 真实 Ubuntu 24.04 / PipeWire 1.0.5 daemon、固定 Portal-wlr 0.8.1 与应用 1.6.11 客户端的采流已经观察到正常的 800×600 单 plane MemFd：`type=2`、`flags=0`、有效 FD、`data=null`、`mapoffset=0`、`maxsize=1920000`、`chunkSize=1920000`、`stride=3200`。这次失败并非超出 32 MiB 单 plane 上限。固定 Portal-wlr 的生产者会填写零 flags；旧 daemon 没有新 `client_node_port_buffers()` 的 MemFd 标志补偿，而 1.6.11 stream 的自动映射要求 SPA `MAPPABLE`，并根据 `READABLE/WRITABLE` 选择权限。
 
-[PipeWireMemFdMappings](../src/platform/linux/pipewire/PipeWireMemFdMappings.h) 只处理 `MemFd` 且 CPU 指针为空的情况。它从**当前授权 core** 的 mempool 查找已存在的同一 FD，要求 block 类型仍是 MemFd、ID 有效、没有 `UNMAPPABLE` 或禁止撤销通知的 `DONT_NOTIFY`，并检查真实 FD 可读、为 regular file 及宽整数端点不超过 `fstat` 长度。未知 FD 不会被重新 import，SPA flags 和 data 指针不被改写，DMA-BUF/空 MemPtr 不进入该分支。通过检查后调用固定库的 `pw_memblock_map(..., PW_MEMMAP_FLAG_READ, ...)`，由官方实现完成映射和引用计数。公开入口本身也已有 `fstat` 与 `int64_t offset + size` 校验；应用的额外检查用于自己的 FD 类型、权限和预算限制，并在复用映射时重新核对文件长度。
+[PipeWireMemFdMappings](../src/platform/linux/pipewire/PipeWireMemFdMappings.h) 每次准备从视频 MemFd 读取像素前，都在当前授权 core 的 mempool 查找同一 FD。要求 block 类型仍是 MemFd、ID 有效、没有 `UNMAPPABLE` 或禁止撤销通知的 `DONT_NOTIFY`。使用真实句柄检查访问方式、常规共享存储类型和文件长度。以宽整数求 `mapoffset + maxsize`，即使 stream 已提供非空指针也要重新核对范围。这样能发现两次取帧之间的截短。检查后仍依赖生产者在本次借用期间维持存储有效。
+
+只有明确标为 `READABLE` 的非空指针才直接借用。部分生产者没有填写访问位，daemon 可能仅补 `MAPPABLE`，此时客户端自动映射会得到非空但无读写权限的地址。遇到该组合或空指针时使用兼容映射，明确只写的 plane 报错。兼容映射使用 `pw_map_range_init` 计算对齐范围。固定库的 `memblock_find_mapping` 用 32 位数比较绝对端点，进入 `pw_memblock_map(..., PW_MEMMAP_FLAG_READ, ...)` 前还须以宽整数核对对齐后的偏移加长度不超过 `UINT32_MAX`。未知 FD 不重新导入，不改写 SPA flags 和指针。
 
 这里只声明**请求只读访问、应用只读取像素**。固定库的 `memblock_find_mapping()` 按范围复用已有映射，不比较请求权限；同一 pool 中已有映射可能具有写权限，不能宣称所有复用页都被内核强制设为只读。测试的内核权限断言限定于新建且此前没有其他映射的实际 memory block。
 
 每个原生 buffer 的映射复用到 `remove_buffer` 或实际格式变更；这里只保存 buffer 身份键与 FD/范围数值，不跨回调保留 plane/chunk 地址。官方 memblock 还可能早于 stream 回调被强制撤销，因此 helper 同时监听同一 mempool 的 `removed` 和 `destroy`：在 block/map 仍有效时释放对应映射，pool 销毁前清空并 detach。释放最后一个 map 可能同步触发 `removed`，所有权记录必须先清空，避免递归二次释放。所有原生指针仍只在一次 `process()` 中用于复制，不进入消费者 lease。
 
-这不是修改宿主 daemon，也没有增加逐帧自写 `mmap/munmap`。官方 [2f8740d](https://github.com/PipeWire/pipewire/commit/2f8740dee85bb813a03184b11c85e482f03802bb) 的新 daemon MemFd 补偿与 [39ca1bb](https://github.com/PipeWire/pipewire/commit/39ca1bb9edbebd6a57704d7aa92b61d9ee6e3f01) 的 memory-block `UNMAPPABLE` 兼容属于不同层；后者已在固定库中。不能只给零 flags 加 SPA `MAPPABLE`：自 [5ccaf29](https://github.com/PipeWire/pipewire/commit/5ccaf29793100c00ed16d54dabc5651cfbf782cc) 起，stream 按 SPA 权限位映射，零读写权限仍会导致不可读的映射。当前补充只请求真实 FD 的只读访问，不伪造这些元数据。
+这不是修改宿主 daemon，也没有增加逐帧自写 `mmap/munmap`。官方 [2f8740d](https://github.com/PipeWire/pipewire/commit/2f8740dee85bb813a03184b11c85e482f03802bb) 的新 daemon MemFd 补偿与 [39ca1bb](https://github.com/PipeWire/pipewire/commit/39ca1bb9edbebd6a57704d7aa92b61d9ee6e3f01) 的 memory-block `UNMAPPABLE` 兼容属于不同层；后者已在固定库中。不能只给零 flags 加 SPA `MAPPABLE`：自 [5ccaf29](https://github.com/PipeWire/pipewire/commit/5ccaf29793100c00ed16d54dabc5651cfbf782cc) 起，stream 按 SPA 权限位映射，零读写权限仍会导致不可读的映射。[原生映射测试](../tests/platform/pipewire_memfd_tests.cpp) 用真实 `PROT_NONE` 和 `PROT_READ` 映射分别检查兼容读取和直接借用，并核对只写拒绝。
 
 ### 实际活动状态与暂停恢复
 

@@ -28,7 +28,7 @@
 
 | 想了解什么 | 文档 |
 | --- | --- |
-| 还原依赖和验证实际入口 | [构建与发布](building.md) · [验证指南](validation.md) · [受控 Wayland 桌面](validation-desktop.md) · [Portal-wlr 验证环境](portal-wlr-validation.md) |
+| 还原依赖和验证实际入口 | [构建与发布](building.md) · [验证指南](validation.md) · [桌面性能对照](performance.md) · [受控 Wayland 桌面](validation-desktop.md) · [Portal-wlr 验证环境](portal-wlr-validation.md) |
 | 包与安装 | [Qt 打包与正式发行](qt-packaging.md) · [安装生命周期](installation-validation.md) · [Windows 安装器](windows-installer.md) |
 | 关于页下载 | [下载更新](updates.md) · [更新清单与验证](qt-updates.md) |
 | 构建平台运行时 | [Windows Qt](windows-qt-source-build.md) · [Linux Qt 与 ICU](linux-qt-source-build.md) · [AppImage runtime](appimage-runtime-source-build.md) |

@@ -108,7 +108,8 @@ private:
     void resolveHover(QPointF point);
     void releaseBorrow(EditorShape* shape);
     bool removeShape(EditorShape* shape);
-    void notifyStructure();
+    QRegion previewRegion(const EditorShape& shape, EditorShape::Preview part = EditorShape::Preview::All) const;
+    void notifyStructure(const QRegion& damage = {});
     void startTextEditing(EditorShape* shape);
     void detachTextEditor();
     void updateTextEditorGeometry();
@@ -130,6 +131,7 @@ private:
     QPointF pressPosition_;
     QPoint pressGlobal_, windowPosition_;
     qreal zoom_{1.0};
+    bool localPreview_{true};
 };
 
 } // namespace HuhuCapture::UI::Qt

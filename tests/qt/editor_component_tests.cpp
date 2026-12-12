@@ -12,6 +12,8 @@
 #include <QLineF>
 #include <QListView>
 #include <QMouseEvent>
+#include <QPaintEvent>
+#include <QPainter>
 #include <QPlainTextEdit>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -26,6 +28,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace HuhuCapture;
@@ -162,6 +165,9 @@ void nineToolRendering(const QString& directory)
             require(editor && canvas.textEditing(), "text starts the one shared editor");
             commit(*editor, QStringLiteral("完整文字 Aa\n中文标注"));
             canvas.finishTextEditing();
+        } else if (tool == UIQ::EditorTool::Mosaic) {
+            // Keep the round brush clear of the control pixel even at 300% DPI.
+            drag(canvas, {55, 56}, {170, 125});
         } else drag(canvas, {24, 30}, {170, 125});
         require(canvas.document().activeCount() == 1, "one real shape for every tool");
         QImage output;
@@ -414,16 +420,21 @@ void imageFrame()
     const auto verifyFrame = [&] {
         const auto frame = window.grab().toImage();
         const auto dpr = frame.devicePixelRatio();
-        const QRect image((QPointF(canvas->mapTo(&window, QPoint())) * dpr).toPoint(),
-            (QSizeF(canvas->size()) * dpr).toSize());
-        require(frame.rect().contains(image.adjusted(-2, -2, 2, 2)), "The complete frame fits outside the visible image");
+        // Qt rounds the two edges of each filled logical rectangle. At
+        // fractional DPR a rounded width or offset need not land on that edge.
+        const auto outline = [&](int margin) {
+            const auto from = canvas->mapTo(&window, QPoint(-margin, -margin));
+            const auto to = canvas->mapTo(&window, QPoint(canvas->width() + margin, canvas->height() + margin));
+            return QRect((QPointF(from) * dpr).toPoint(), (QPointF(to) * dpr).toPoint() - QPoint(1, 1));
+        };
+        const auto image = outline(0), inner = outline(1), outer = outline(2);
+        require(frame.rect().contains(outer), "The complete frame fits outside the visible image");
         const int x = image.center().x(), y = image.center().y();
-        const auto outer = qRound(1.5 * dpr), inner = qRound(.5 * dpr);
         const std::array sides{
-            std::pair{QPoint(image.left() - outer, y), QPoint(image.left() - inner, y)},
-            std::pair{QPoint(image.right() + outer, y), QPoint(image.right() + inner, y)},
-            std::pair{QPoint(x, image.top() - outer), QPoint(x, image.top() - inner)},
-            std::pair{QPoint(x, image.bottom() + outer), QPoint(x, image.bottom() + inner)}};
+            std::pair{QPoint(outer.left(), y), QPoint(inner.left(), y)},
+            std::pair{QPoint(outer.right(), y), QPoint(inner.right(), y)},
+            std::pair{QPoint(x, outer.top()), QPoint(x, inner.top())},
+            std::pair{QPoint(x, outer.bottom()), QPoint(x, inner.bottom())}};
         for (const auto& [dark, light] : sides)
             require(qGray(frame.pixel(light)) - qGray(frame.pixel(dark)) > 128,
                 "The image has adjacent dark and light strokes on each side");
@@ -459,6 +470,199 @@ void zoomAndPureImage()
     sendMouse(*canvas, QEvent::MouseButtonPress, {25, 25}, Qt::RightButton, Qt::RightButton); settle();
     require(!canvas->pureImageMode(), "right click restores editing chrome");
     std::cout << "PASS pointer-anchored zoom and shared pure-image interaction\n";
+}
+
+void hoverUpdates()
+{
+    struct Watch final : QObject {
+        bool requested{}, painted{};
+        bool eventFilter(QObject*, QEvent* event) override
+        {
+            if (event->type() == QEvent::UpdateRequest) requested = true;
+            if (event->type() == QEvent::Paint) painted = true;
+            return false;
+        }
+    } watch;
+    QImage source(360, 240, QImage::Format_RGB32); source.fill(Qt::white);
+    UIQ::EditorCanvas canvas; load(canvas, source);
+    canvas.setTool(UIQ::EditorTool::Rectangle);
+    drag(canvas, {50, 50}, {150, 125});
+    drag(canvas, {200, 40}, {300, 155});
+    canvas.installEventFilter(&watch);
+    const auto hover = [&](QPointF point) {
+        watch.requested = watch.painted = false;
+        sendMouse(canvas, QEvent::MouseMove, canvas.sourceToView(point), Qt::NoButton, Qt::NoButton);
+        // Flush only this top-level widget's posted request. Native exposure
+        // and cursor motion should not determine whether a move asked to paint.
+        QCoreApplication::sendPostedEvents(&canvas, QEvent::UpdateRequest);
+    };
+    hover({20, 12});
+    hover({22, 12});
+    require(!watch.requested && !watch.painted && canvas.cursor().shape() == Qt::CrossCursor,
+        "moving through empty space should not repaint the document");
+    hover({50, 50});
+    require(watch.painted && canvas.cursor().shape() == Qt::SizeFDiagCursor, "enter first box");
+    hover({51, 51});
+    require(!watch.requested && !watch.painted, "same handle has no visual change");
+    canvas.setInteractionEnabled(false);
+    canvas.repaint(); // A newly exposed output window hides handles while busy.
+    canvas.setInteractionEnabled(true);
+    hover({51, 51});
+    require(watch.painted, "a move on the same handle after output must restore hidden handles");
+    hover({150, 50});
+    require(canvas.cursor().shape() == Qt::SizeBDiagCursor, "different handle still updates cursor");
+    hover({200, 40});
+    require(watch.painted, "changing the hovered shape updates both sets of handles");
+    hover({22, 12});
+    require(watch.painted, "leaving a shape removes its handles");
+    canvas.update();
+    hover({21, 11});
+    require(watch.painted, "an idle move cannot cancel an outstanding repaint");
+
+    canvas.setTool(UIQ::EditorTool::Number);
+    click(canvas, {40, 185});
+    hover({40, 185});
+    wheel(canvas, {40, 185});
+    hover({40, 185});
+    require(watch.painted, "same-target motion must clear the number wheel preview");
+    hover({40, 185});
+    require(!watch.requested && !watch.painted, "number handles are already visible");
+    require(canvas.undo() && canvas.redo(), "history survives hover and wheel");
+    std::cout << "PASS idle hover, cursor, wheel preview and pending repaints\n";
+}
+
+struct PaintRegions final : QObject {
+    QRegion damage;
+    bool eventFilter(QObject*, QEvent* event) override
+    {
+        if (event->type() == QEvent::Paint) damage += static_cast<QPaintEvent*>(event)->region();
+        return false;
+    }
+};
+
+QImage replayPreview(UIQ::EditorCanvas& canvas, QImage previous, const QRegion& area)
+{
+    QPainter painter(&previous);
+    canvas.render(&painter, area.boundingRect().topLeft(), area);
+    require(painter.end(), "Finish replaying the requested paint region");
+    return previous;
+}
+
+void partialPreviews()
+{
+    using Tool = UIQ::EditorTool;
+    PaintRegions watch;
+    UIQ::EditorCanvas canvas;
+    load(canvas, pixels({400, 320}));
+    canvas.installEventFilter(&watch);
+
+    const auto check = [&](const char* operation, auto action, bool partial = true) {
+        // A pre-existing full refresh (for example on creation) is legitimate.
+        // Finish it before observing the region requested by this action.
+        QCoreApplication::sendPostedEvents(&canvas, QEvent::UpdateRequest);
+        const QImage before = canvas.grab().toImage();
+        watch.damage = {};
+        action();
+        QCoreApplication::sendPostedEvents(&canvas, QEvent::UpdateRequest);
+        const auto area = watch.damage;
+        const QImage after = canvas.grab().toImage();
+        require(!sameBytes(before, after), std::string("No visible change in ") + operation);
+        const auto dpr = canvas.devicePixelRatioF();
+        const bool fractional = dpr != qRound(dpr);
+        const bool expectLocal = partial && (!fractional || canvas.zoom() == 1. || canvas.zoom() == 2.);
+        require(!area.isEmpty() && (area != QRegion(canvas.rect())) == expectLocal,
+            std::string("Unexpected paint region in ") + operation);
+        require(sameBytes(replayPreview(canvas, before, area), after),
+            std::string("Partial paint differs from full preview in ") + operation);
+        require(!sameBytes(replayPreview(canvas, before, QRect(0, 0, 1, 1)), after),
+            "Missing pixels must fail the comparison");
+        return area;
+    };
+    const auto hover = [&](QPointF source) {
+        sendMouse(canvas, QEvent::MouseMove, canvas.sourceToView(source), Qt::NoButton, Qt::NoButton);
+    };
+    const auto undo = [&] { require(canvas.undo(), "Undo active layer"); };
+    const auto redo = [&] { require(canvas.redo(), "Redo inactive layer"); };
+
+    canvas.setTool(Tool::Rectangle);
+    canvas.setToolStyle(Tool::Rectangle, {.value = 8.f});
+    drag(canvas, {22, 24}, {214, 172});
+    canvas.setTool(Tool::Mosaic);
+    drag(canvas, {8, 8}, {160, 92});
+    canvas.setTool(Tool::Eraser);
+    drag(canvas, {250, 160}, {140, 85});
+    canvas.setTool(Tool::Ellipse);
+    canvas.setToolStyle(Tool::Ellipse, {.value = 7.f, .filled = true});
+    drag(canvas, {95, 53}, {261, 244});
+    canvas.setTool(Tool::Rectangle);
+    drag(canvas, {350, 285}, {88, 74});
+    require(canvas.document().activeCount() == 5, "Set up overlapping box and effect layers");
+    QImage original;
+    require(!canvas.renderExport(original), "Full overlapping export");
+
+    for (const auto zoom : {.65, 1., 1.375, 2.}) {
+        canvas.setZoom(zoom);
+        hover({370, 12});
+        settle();
+        check("enter rectangle", [&] { hover({350, 285}); });
+        check("start resize", [&] { press(canvas, {350, 285}); });
+        check("resize across other layers", [&] { move(canvas, {175, 100}); });
+        check("restore size", [&] { move(canvas, {350, 285}); });
+        check("finish resize", [&] {
+            sendMouse(canvas, QEvent::MouseButtonRelease, canvas.sourceToView({350, 285}), Qt::LeftButton, Qt::NoButton);
+        });
+        const auto hoverArea = check("change to ellipse", [&] { hover({95, 53}); });
+        if (hoverArea != QRegion(canvas.rect()))
+            require(!hoverArea.contains(canvas.sourceToView({178, 148}).toPoint()),
+                "hovering a filled ellipse cannot change its center pixels");
+        check("clear handles", [&] { hover({370, 12}); });
+        check("undo outline", undo);
+        check("undo filled ellipse", undo);
+        check("redo filled ellipse", redo);
+        check("redo outline", redo);
+        QImage restored;
+        require(!canvas.renderExport(restored) && sameBytes(restored, original), "Zoom and preview never change export");
+    }
+    check("undo outline", undo);
+    check("undo ellipse", undo);
+    check("undo eraser", undo, false);
+    check("undo mosaic", undo, false);
+    drag(canvas, {301, 275}, {445, 370});
+    require(!canvas.canRedo(), "New clipped box clears the redo branch");
+    check("undo clipped box", undo);
+    check("redo clipped box", redo);
+    std::cout << "PASS partial paint, zoom, clipping, effect fallback, history and full pixel comparisons\n";
+}
+
+void scaledPreviews()
+{
+    // Starting a clipped, scaled image at another pixel can change nearest
+    // neighbour rounding. Undo an outline over a different color in every
+    // source column and reconstruct the displayed result from the dirty area.
+    const auto trial = [&](const QImage& source, qreal zoom, QPointF from, QPointF to) {
+        UIQ::EditorCanvas canvas;
+        load(canvas, source);
+        canvas.setZoom(zoom);
+        canvas.setTool(UIQ::EditorTool::Rectangle);
+        drag(canvas, from, to);
+        QCoreApplication::sendPostedEvents(&canvas, QEvent::UpdateRequest);
+        auto shown = canvas.grab().toImage();
+        PaintRegions watch;
+        canvas.installEventFilter(&watch);
+        require(canvas.undo(), "Undo scaled outline");
+        QCoreApplication::sendPostedEvents(&canvas, QEvent::UpdateRequest);
+        const auto area = watch.damage;
+        require(!area.isEmpty(), "Missing scaled update");
+        const auto replayed = replayPreview(canvas, std::move(shown), area);
+        require(sameBytes(replayed, canvas.grab().toImage()), "Scaled damage changed source pixel selection");
+        require(area == QRegion(canvas.rect()), "Unsafe scaled sampling requires full repaint");
+    };
+    trial(pixels({211, 145}), 7.9, {174, 65}, {181, 76});
+    trial(pixels({620, 140}), .965, {430, 65}, {484, 85});
+    trial(pixels({211, 145}).convertToFormat(QImage::Format_ARGB32_Premultiplied), .975, {20, 20}, {180, 110});
+    // Exact binary reductions can still place each sample on an integer
+    // boundary. Fast RGB scaling and clipped rasterizing then round differently.
+    trial(pixels({211, 145}).convertToFormat(QImage::Format_RGB32), .125, {40, 24}, {155, 87});
 }
 
 void selectionChromeAndWheel()
@@ -588,7 +792,8 @@ int main(int argc, char** argv)
         std::cout << "FONT " << info.family().toStdString() << " / " << info.pixelSize() << " px; QPA "
                   << QGuiApplication::platformName().toStdString() << '\n';
         sourceOwnershipAndScale(); nineToolRendering(directory); historyAndCaptureLoss(); windowDeactivation();
-        textFocusAndToolbar(directory); notesAndOutput(directory); imageFrame(); zoomAndPureImage(); selectionChromeAndWheel(); inlineNoteLayout(directory);
+        textFocusAndToolbar(directory); notesAndOutput(directory); imageFrame(); zoomAndPureImage();
+        hoverUpdates(); partialPreviews(); scaledPreviews(); selectionChromeAndWheel(); inlineNoteLayout(directory);
         std::cout << "PASS real Qt editor component contracts (physical multi-monitor/IME sessions remain separate acceptance)\n";
         return 0;
     } catch (const std::exception& error) {

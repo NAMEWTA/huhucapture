@@ -14,8 +14,8 @@ struct spa_data;
 
 namespace HuhuCapture::Platform::Linux::Detail {
 
-// Private capture-worker ownership for legacy MemFd descriptors. The actual
-// mappings and their references belong to the fixed PipeWire memory-pool API.
+// Borrow readable stream mappings. For legacy MemFd descriptors without one,
+// the capture worker holds bounded references through PipeWire's memory pool.
 class PipeWireMemFdMappings {
 public:
     static constexpr std::size_t maximumBuffers = 4;

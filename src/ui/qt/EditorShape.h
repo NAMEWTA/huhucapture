@@ -13,6 +13,7 @@
 #include <QPainterPath>
 #include <QPoint>
 #include <QRectF>
+#include <QRegion>
 #include <QTextLayout>
 #include <memory>
 #include <optional>
@@ -71,12 +72,18 @@ public:
     void setFont(QFont font);
     bool refreshTextLayout();
     QRectF effectBounds() const;
+    enum class Preview { All, Handles };
+    bool hasBoxPreview() const noexcept { return tool_ == EditorTool::Rectangle || tool_ == EditorTool::Ellipse; }
+    QRegion previewRegion(const QRect& view, qreal scale, qreal dpi, Preview part) const;
+    bool intersectsPreview(const QRegion& area, const QRect& view, qreal scale, qreal dpi) const noexcept;
     void setMosaic(QImage image, QPoint origin);
     bool paint(QPainter& painter, const QImage& original, bool exporting = false) const;
     void paintHandles(QPainter& painter, float dpi, float zoom) const;
     ::Qt::CursorShape cursorForHandle(int handle) const noexcept;
 
 private:
+    struct PreviewBounds { QRect outer, hole; qreal pad{}; };
+    PreviewBounds previewBounds(const QRect& view, qreal scale, qreal dpi) const noexcept;
     struct TextLine {
         std::unique_ptr<QTextLayout> layout;
         QPointF position;

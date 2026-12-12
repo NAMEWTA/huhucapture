@@ -14,6 +14,8 @@
 | 固定仓库入口 | 保留 `README.md`、`AGENTS.md`、`CONTRIBUTING.md`、`CHANGELOG.md`、`LICENSE` 和第三方许可原名 |
 | 生成内容 | `.deps`、`artifacts`、IDE 状态、测试缓存和个人配置均不提交 |
 
+[桌面性能对照](performance.md) 会发送系统输入、替换剪贴板并长时间录制桌面。将它的专用驱动、接收进程和记录检查集中在 `tests/qt/performance`，只在隔离桌面手动运行交互负载。常规 CTest 可执行无桌面副作用的记录检查。
+
 新增生产源文件登记到对应 CMake 目标。变更依赖时同步锁文件和许可清单，确保可以从固定来源重建。
 
 ## 代码与所有权

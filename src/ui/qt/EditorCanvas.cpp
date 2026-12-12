@@ -8,6 +8,7 @@
 #include <QInputMethod>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QPaintEvent>
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QScrollBar>
@@ -27,6 +28,36 @@ namespace {
 constexpr auto index(EditorTool tool) noexcept { return static_cast<std::size_t>(tool); }
 EditorFailure renderFailure(QtAnnotationRenderer::Status status = QtAnnotationRenderer::Status::RenderFailure)
 { return {EditorFailure::Code::RenderFailed, status}; }
+bool canRepaintLocally(const QImage& image, qreal zoom, qreal dpr) noexcept
+{
+    const int extent = (std::max)(image.width(), image.height());
+    if (extent > 32767) return false; // Outside signed 16.16.
+
+    // At 1:1 and power-of-two enlargements centers stay clear of ties.
+    // Reductions such as 1/8 can hit a boundary on every sample.
+    int exponent{};
+    if (zoom >= 1 && std::frexp(zoom, &exponent) == .5) return true;
+    if (image.format() != QImage::Format_ARGB32 || dpr != std::floor(dpr)) return false;
+
+    // Qt's straight-ARGB raster path samples at pixel centers. It biases
+    // the inverse transform down one 16.16 unit, then truncates the step.
+    // A new clip can restart that step anywhere along the scan line.
+    // Admit a partial paint only if even the longest run and a restart
+    // must choose the same source pixel at every destination coordinate.
+    constexpr qreal unit = 1.0 / 65536;
+    const auto length = qCeil(extent * zoom);
+    const auto step = 1 / zoom;
+    // Round nearly integral step counts down too. Bound the initial bias,
+    // truncation and floating-point error by three units in total.
+    const auto drift = step - std::floor(step / unit - unit) * unit;
+    const auto worst = length * drift + 3 * unit;
+    for (int x = 0; x < length; ++x) {
+        const auto sample = (x + .5) / zoom;
+        if (std::floor(sample - worst) != std::floor(sample - unit / 2)) return false;
+    }
+    return true;
+}
+
 bool supportedImage(const QImage& image) noexcept
 {
     switch (image.format()) {
@@ -132,6 +163,9 @@ void EditorCanvas::setInteractionEnabled(bool enabled)
     if (!enabled) { cancelPointerGesture(); finishTextEditing(); }
     interactionEnabled_ = enabled;
     textEditor_->setReadOnly(!enabled);
+    // An exposure during output can hide handles. Restore them even if the
+    // next move hits the same shape or the pointer stays in the note panel.
+    if (enabled && (hovered_ || (panelVisible_ && document_->selectedAnnotation()))) update();
     setCursor(enabled ? (tool_ == EditorTool::None ? ::Qt::ArrowCursor : ::Qt::CrossCursor) : ::Qt::ArrowCursor);
 }
 
@@ -169,7 +203,12 @@ QSize EditorCanvas::sizeHint() const
         qCeil(original_.height() * sourceToViewScale())) : QSize(1, 1);
 }
 
-void EditorCanvas::updateCanvasGeometry() { setFixedSize(sizeHint()); updateGeometry(); }
+void EditorCanvas::updateCanvasGeometry()
+{
+    localPreview_ = canRepaintLocally(original_, zoom_, devicePixelRatioF());
+    setFixedSize(sizeHint());
+    updateGeometry();
+}
 Editor::EditorPoint EditorCanvas::imagePoint(QPointF position) const noexcept
 {
     const auto source = viewToSource(position);
@@ -182,8 +221,19 @@ bool EditorCanvas::insideImage(QPointF position) const noexcept
         source.x() < original_.width() && source.y() < original_.height();
 }
 
+QRegion EditorCanvas::previewRegion(const EditorShape& shape, EditorShape::Preview part) const
+{
+    if (!localPreview_) return rect();
+    try {
+        return shape.previewRegion(rect(), sourceToViewScale(), devicePixelRatioF(), part);
+    } catch (const std::bad_alloc&) {
+        return rect();
+    }
+}
+
 void EditorCanvas::resolveHover(QPointF position)
 {
+    const auto* previous = hovered_;
     hovered_ = nullptr;
     hoverHandle_ = -1;
     if (tool_ != EditorTool::None && insideImage(position)) {
@@ -192,6 +242,12 @@ void EditorCanvas::resolveHover(QPointF position)
             const auto handle = it->get()->hitTest(imagePoint(position), static_cast<float>(devicePixelRatioF()), static_cast<float>(zoom_));
             if (handle >= 0) { hovered_ = it->get(); hoverHandle_ = handle; break; }
         }
+    }
+    // The cursor depends on the hit handle, but paintHandles draws every
+    // handle. Invalidate both targets before setCursor can dispatch events.
+    if (previous != hovered_) {
+        if (previous) update(previewRegion(*previous, EditorShape::Preview::Handles));
+        if (hovered_) update(previewRegion(*hovered_, EditorShape::Preview::Handles));
     }
     setCursor(hovered_ ? hovered_->cursorForHandle(hoverHandle_) :
         (tool_ == EditorTool::None ? ::Qt::ArrowCursor : ::Qt::CrossCursor));
@@ -213,9 +269,10 @@ bool EditorCanvas::removeShape(EditorShape* shape)
     return true;
 }
 
-void EditorCanvas::notifyStructure()
+void EditorCanvas::notifyStructure(const QRegion& damage)
 {
-    update();
+    if (damage.isEmpty()) update();
+    else update(damage);
     emit historyChanged();
     emit annotationsChanged();
 }
@@ -225,8 +282,10 @@ bool EditorCanvas::undo()
     if (!interactionEnabled_) return false;
     cancelPointerGesture();
     finishTextEditing();
+    if (!canUndo()) return false;
+    const auto damage = previewRegion(*document_->activeItems().back().get());
     if (!document_->undo([this](auto* removed) { releaseBorrow(removed); })) return false;
-    notifyStructure();
+    notifyStructure(damage);
     return true;
 }
 
@@ -235,8 +294,9 @@ bool EditorCanvas::redo()
     if (!interactionEnabled_) return false;
     cancelPointerGesture();
     finishTextEditing();
-    if (!document_->redo()) return false;
-    notifyStructure();
+    const auto* restored = document_->redo();
+    if (!restored) return false;
+    notifyStructure(previewRegion(*restored));
     return true;
 }
 
@@ -444,7 +504,7 @@ EditorFailure EditorCanvas::renderExport(QImage& output, QtAnnotationRenderer::O
     return renderSnapshot(snapshot, output);
 }
 
-void EditorCanvas::paintEvent(QPaintEvent*)
+void EditorCanvas::paintEvent(QPaintEvent* event)
 {
     QPainter painter(this);
     painter.fillRect(rect(), palette().brush(QPalette::Base));
@@ -452,7 +512,14 @@ void EditorCanvas::paintEvent(QPaintEvent*)
     painter.scale(sourceToViewScale(), sourceToViewScale());
     painter.setClipRect(QRect(0, 0, original_.width(), original_.height()));
     painter.drawImage(QPoint(0, 0), original_);
-    for (const auto& shape : document_->activeItems()) shape->paint(painter, original_);
+    const auto& area = event->region();
+    const auto view = rect();
+    const bool full = !localPreview_ || area == view;
+    const auto scale = sourceToViewScale();
+    const auto ratio = devicePixelRatioF();
+    for (const auto& shape : document_->activeItems()) {
+        if (full || shape->intersectsPreview(area, view, scale, ratio)) shape->paint(painter, original_);
+    }
     if (!pureImage_ && interactionEnabled_) {
         const auto dpi = static_cast<float>(devicePixelRatioF());
         const auto zoom = static_cast<float>(zoom_);
@@ -525,7 +592,8 @@ void EditorCanvas::mousePressEvent(QMouseEvent* event)
             // until the captured gesture has ended.
             emit annotationSelected(annotation->number(), false);
         }
-        update();
+        if (pressed_ && !newlyCreated_) update(previewRegion(*pressed_, EditorShape::Preview::Handles));
+        else update();
     } catch (const std::bad_alloc&) {
         cancelPointerGesture();
         emit operationFailed({EditorFailure::Code::OutOfMemory});
@@ -535,6 +603,7 @@ void EditorCanvas::mousePressEvent(QMouseEvent* event)
 void EditorCanvas::mouseMoveEvent(QMouseEvent* event)
 {
     if (!interactionEnabled_) return;
+    const bool restoreNumberHandles = numberWheelPreview_;
     numberWheelPreview_ = false;
     if (movingWindow_) {
         if (!event->buttons().testFlag(::Qt::LeftButton)) { finishPointer(true); return; }
@@ -545,8 +614,14 @@ void EditorCanvas::mouseMoveEvent(QMouseEvent* event)
         if (!event->buttons().testFlag(::Qt::LeftButton)) { cancelPointerGesture(); return; }
         dragged_ = dragged_ || event->position() != pressPosition_;
         const auto previousValue = pressed_->pixelStyle().value;
+        const bool local = localPreview_ && !newlyCreated_ && pressed_->hasBoxPreview();
+        if (local) update(previewRegion(*pressed_));
         pressed_->drag(imagePoint(event->position()), event->modifiers().testFlag(::Qt::ShiftModifier),
             static_cast<float>(devicePixelRatioF()));
+        if (local) {
+            update(previewRegion(*pressed_));
+            return;
+        }
         if (pressed_->tool() == EditorTool::Number && pressed_->pixelStyle().value != previousValue) {
             auto style = toolStyle(EditorTool::Number);
             style.value = pressed_->pixelStyle().value / static_cast<float>(devicePixelRatioF());
@@ -556,7 +631,7 @@ void EditorCanvas::mouseMoveEvent(QMouseEvent* event)
         return;
     }
     resolveHover(event->position());
-    update();
+    if (restoreNumberHandles) update();
 }
 
 void EditorCanvas::finishPointer(bool cancelled)
@@ -565,6 +640,8 @@ void EditorCanvas::finishPointer(bool cancelled)
     auto* shape = pressed_;
     const bool created = newlyCreated_;
     const bool moved = dragged_;
+    const auto damage = shape && !created && !cancelled ?
+        previewRegion(*shape, EditorShape::Preview::Handles) : QRegion{};
     pressed_ = nullptr;
     newlyCreated_ = dragged_ = movingWindow_ = nativeWindowMove_ = false;
     if (QWidget::mouseGrabber() == this) releaseMouse();
@@ -580,7 +657,8 @@ void EditorCanvas::finishPointer(bool cancelled)
                 selectAnnotation(annotation->number(), !cancelled && (created || !moved));
         }
     }
-    update();
+    if (damage.isEmpty()) update();
+    else update(damage);
     emit pointerGestureChanged(false);
 }
 

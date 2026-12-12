@@ -322,6 +322,52 @@ void EditorShape::drawLabel(QPainter& painter, QPointF position) const
     for (const auto& paragraph : label_) paragraph.layout->draw(&painter, position + paragraph.position);
 }
 
+EditorShape::PreviewBounds EditorShape::previewBounds(const QRect& view, qreal scale, qreal dpi) const noexcept
+{
+    // The rectangular eraser and mosaic use BoxModel too. Keep their
+    // existing effect and clip paths, independent of the preview filter.
+    if (!hasBoxPreview()) return {view, {}};
+    const auto* box = std::get_if<Editor::BoxModel>(&geometry_);
+    if (!box || !box->placed()) return {view, {}};
+    const auto bounds = rectangle(box->bounds());
+    const QRectF body(bounds.topLeft() * scale, bounds.size() * scale);
+    // Allow a full pen width, half the 6*dpi handle, the current handle pen
+    // and two logical pixels for antialiasing and device-pixel rounding.
+    const auto pad = (std::max)(qreal(style_.value), 3 * creationDpi_ + dpi) * scale + 2;
+    const auto outer = body.adjusted(-pad, -pad, pad, pad);
+    if (!outer.isValid() || !std::isfinite(outer.right()) || !std::isfinite(outer.bottom())) return {view, {}};
+    const auto extent = outer.intersected(view).toAlignedRect();
+    const auto interior = body.adjusted(pad, pad, -pad, -pad);
+    if (tool_ == EditorTool::Ellipse || style_.filled || !interior.isValid()) return {extent, {}, pad};
+    return {extent, interior.intersected(view).toRect(), pad};
+}
+
+bool EditorShape::intersectsPreview(const QRegion& area, const QRect& view, qreal scale, qreal dpi) const noexcept
+{
+    // Query existing rectangles. Construct a QRegion only for the shape
+    // being changed, never for every candidate in a paint.
+    const auto bounds = previewBounds(view, scale, dpi);
+    if (!area.intersects(bounds.outer)) return false;
+    if (bounds.hole.isEmpty()) return true;
+    for (const auto& piece : area)
+        if (piece.intersects(bounds.outer) && !bounds.hole.contains(piece)) return true;
+    return false;
+}
+
+QRegion EditorShape::previewRegion(const QRect& view, qreal scale, qreal dpi, Preview part) const
+{
+    const auto [outer, hole, pad] = previewBounds(view, scale, dpi);
+    if (part == Preview::All || pad == 0) return hole.isEmpty() ? QRegion(outer) : QRegion(outer).subtracted(hole);
+    QRegion handles;
+    const auto& box = std::get<Editor::BoxModel>(geometry_);
+    for (const auto center : Core::annotationRegionHandles(box.bounds())) {
+        const auto at = point(center) * scale;
+        const QRectF handle(at.x() - pad, at.y() - pad, 2 * pad, 2 * pad);
+        handles += handle.intersected(view).toAlignedRect();
+    }
+    return handles;
+}
+
 bool EditorShape::paint(QPainter& painter, const QImage& original, bool exporting) const
 {
     if (!painter.isActive()) return false;

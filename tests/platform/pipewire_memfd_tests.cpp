@@ -12,6 +12,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -150,6 +151,58 @@ void realLegacyBufferAndReuse(std::uint32_t page)
         "An owned pixel copy and the producer FD outlive mapping release");
 }
 
+void streamMappingRights(std::uint32_t page)
+{
+    NativePool pool;
+    auto fd = memoryFile(page);
+    const std::array<std::uint8_t, 4> expected{27, 81, 99, 255};
+    writeBytes(fd.get(), 0, expected);
+    auto* block = pool.importFd(fd.get());
+    PipeWireMemFdMappings mappings(page);
+    pw_buffer buffer{};
+    auto data = descriptor(fd.get(), page);
+
+    // MAP_BUFFERS maps a MAPPABLE producer with no access flags as PROT_NONE.
+    // The stream still owns this non-null pointer, even during fallback.
+    data.flags = SPA_DATA_FLAG_MAPPABLE;
+    data.data = mmap(nullptr, page, PROT_NONE, MAP_SHARED, fd.get(), 0);
+    require(data.data != MAP_FAILED, "Create the native stream's inaccessible mapping");
+    int unmapped = -1;
+    const auto unmap = [page, &unmapped](void* pointer) { unmapped = munmap(pointer, page); };
+    std::unique_ptr<void, decltype(unmap)> stream(data.data, unmap);
+    const auto fallback = mappings.read(pool.value, &buffer, data);
+    const bool separate = fallback && fallback.pixels != data.data;
+    stream.reset();
+    require(unmapped == 0, "Only the stream releases its own mapping");
+    require(separate && readOnlyMapping(fallback.pixels) &&
+        std::memcmp(fallback.pixels, expected.data(), expected.size()) == 0 && mappings.count() == 1,
+        "A non-null mapping without read access must use the checked MemFd fallback");
+    require(mappings.remove(&buffer) == 0 && block->ref == 1, "Retire the fallback before buffer replacement");
+
+    data.flags |= SPA_DATA_FLAG_READABLE;
+    data.data = mmap(nullptr, page, PROT_READ, MAP_SHARED, fd.get(), 0);
+    require(data.data != MAP_FAILED, "Create the native stream's readable mapping");
+    stream.reset(data.data);
+    const auto borrowed = mappings.read(pool.value, &buffer, data);
+    require(borrowed && borrowed.pixels == data.data && mappings.count() == 0 && block->ref == 1,
+        "An explicitly readable stream mapping must be borrowed directly");
+    data.flags = SPA_DATA_FLAG_MAPPABLE | SPA_DATA_FLAG_WRITABLE;
+    require(!mappings.read(pool.value, &buffer, data) && mappings.count() == 0,
+        "A write-only plane never grants read permission");
+    data.flags = SPA_DATA_FLAG_MAPPABLE | SPA_DATA_FLAG_READABLE;
+    require(ftruncate(fd.get(), 0) == 0, "Shorten only our own file between dequeues");
+    require(!mappings.read(pool.value, &buffer, data) && mappings.count() == 0,
+        "A borrowed pointer must not bypass a shortened file extent");
+    require(ftruncate(fd.get(), page) == 0 && mappings.read(pool.value, &buffer, data),
+        "Restored readable file can be borrowed without an extra mapping");
+    require(pw_mempool_remove_id(pool.value, block->id) == 0, "Revoke the readable stream's block");
+    require(!mappings.read(pool.value, &buffer, data) && mappings.count() == 0,
+        "A borrowed pointer must not bypass native memory revocation");
+    unmapped = -1;
+    stream.reset();
+    require(unmapped == 0, "Borrowed mapping remains owned by the stream");
+}
+
 void offsetAndDescriptorChanges(std::uint32_t page)
 {
     NativePool pool;
@@ -268,6 +321,14 @@ void rangeAndBudget(std::uint32_t page)
         descriptor(large.get(), (std::numeric_limits<std::uint32_t>::max)(), 1));
     require(!overflow && overflow.error == -EOVERFLOW && largeLimit.count() == 0,
         "Official page-alignment overflow is rejected before creating a mapping");
+    // A short span near the end of a large file can still wrap the absolute
+    // page end used by the fixed library's 32-bit mapping lookup.
+    const auto last = (std::numeric_limits<std::uint32_t>::max)();
+    for (auto offset : {last, last - page + 1}) {
+        const auto wrapped = largeLimit.read(largePool.value, &buffers[0], descriptor(large.get(), 1, offset));
+        require(!wrapped && wrapped.error == -EOVERFLOW && largeLimit.count() == 0,
+            "Reject a mapping whose absolute aligned end cannot fit in 32 bits");
+    }
 }
 
 void nativeRevocation(std::uint32_t page)
@@ -321,6 +382,7 @@ int main()
             "Read the actual Linux page size");
         const auto page = static_cast<std::uint32_t>(nativePage);
         realLegacyBufferAndReuse(page);
+        streamMappingRights(page);
         offsetAndDescriptorChanges(page);
         typeAccessAndMembership(page);
         rangeAndBudget(page);

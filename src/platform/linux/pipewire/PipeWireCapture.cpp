@@ -469,11 +469,9 @@ struct Capture {
             return {};
         }
         const auto* cpuData = static_cast<const std::uint8_t*>(data.data);
-        if (!cpuData) {
-            // Some older producer/daemon combinations deliver valid MemFd with
-            // no SPA MAPPABLE/READABLE flags. Use the authorized core's existing
-            // block and PipeWire's bounded read-only mapping implementation.
-            // Keep this pointer local; only the owned FrameLease leaves process.
+        if (data.type == SPA_DATA_MemFd) {
+            // A stream mapping can exist without read access. Resolve it while
+            // dequeued. Only the owned FrameLease leaves process().
             const auto mapped = memFdMappings.read(pw_core_get_mempool(core), nativeBuffer, data);
             if (!mapped) {
                 const auto code = mapped.error == -ENOBUFS ? Code::Budget :

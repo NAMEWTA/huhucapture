@@ -46,14 +46,17 @@ PipeWireMemFdMappings::Result PipeWireMemFdMappings::read(
         return {{}, cleanupError_, "PipeWire failed to release a previous MemFd mapping"};
     if (data.type != SPA_DATA_MemFd)
         return {{}, -ENOTSUP, "Only MemFd can use the legacy CPU mapping path"};
-    if (!pool || !buffer || data.data || data.maxsize == 0 || data.fd < 0 ||
-        data.fd > (std::numeric_limits<int>::max)())
-        return {{}, -EINVAL, "Invalid unmapped PipeWire MemFd descriptor"};
+    if (!pool || !buffer || data.maxsize == 0)
+        return {{}, -EINVAL, "Invalid PipeWire MemFd descriptor"};
     if (maximumPlaneBytes_ == 0 || pageSize_ == 0)
         return {{}, -EINVAL, "Invalid PipeWire MemFd mapping limits"};
     if (data.maxsize > maximumPlaneBytes_)
         return {{}, -ENOBUFS, "PipeWire MemFd exceeds the per-plane byte limit"};
 
+    if ((data.flags & SPA_DATA_FLAG_READWRITE) == SPA_DATA_FLAG_WRITABLE)
+        return {{}, -EACCES, "PipeWire supplied a write-only MemFd plane"};
+    if (data.fd < 0 || data.fd > (std::numeric_limits<int>::max)())
+        return {{}, -EINVAL, "Invalid PipeWire MemFd file descriptor"};
     const int fd = static_cast<int>(data.fd);
     auto* block = pw_mempool_find_fd(pool, fd);
     if (!block || block->pool != pool || block->id == SPA_ID_INVALID ||
@@ -77,6 +80,13 @@ PipeWireMemFdMappings::Result PipeWireMemFdMappings::read(
     if (end > static_cast<std::uint64_t>(status.st_size))
         return {{}, -EINVAL, "PipeWire MemFd range exceeds the actual file extent"};
 
+    // Stream mappings do not establish file extent. Validate it on every
+    // dequeue even when the stream still supplies the same pointer.
+    // MAP_BUFFERS can give a MAPPABLE plane with no access bits a non-null
+    // PROT_NONE mapping. Borrow only an explicitly readable stream pointer.
+    if (data.data && (data.flags & SPA_DATA_FLAG_READABLE))
+        return {static_cast<const std::uint8_t*>(data.data), 0, nullptr};
+
     auto existing = std::ranges::find_if(entries_, [buffer](const Entry& entry) {
         return entry.buffer == buffer;
     });
@@ -91,6 +101,10 @@ PipeWireMemFdMappings::Result PipeWireMemFdMappings::read(
     const int rangeError = pw_map_range_init(&range, data.mapoffset, data.maxsize, pageSize_);
     if (rangeError < 0)
         return {{}, rangeError, "PipeWire MemFd page-aligned range cannot be represented"};
+    // memblock_find_mapping compares absolute ends in uint32_t. The range
+    // helper checks the length plus the page prefix, not the aligned offset.
+    if (std::uint64_t{range.offset} + range.size > (std::numeric_limits<std::uint32_t>::max)())
+        return {{}, -EOVERFLOW, "PipeWire MemFd aligned mapping end cannot be represented"};
     if (count_ == maximumBuffers || range.size > maximumMappedBytes_ - mappedBytes_)
         return {{}, -ENOBUFS, "PipeWire MemFd mappings exceed their buffer or aligned-byte limit"};
 
