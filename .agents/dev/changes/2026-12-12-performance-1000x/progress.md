@@ -23,3 +23,9 @@ Windows 与 Wayland 的同机整套配对、冷热层、全资源和实机输入
 ## 2026-12-14 Windows 复核
 
 依规格的必要成本停止条款，**千倍目标未达，停止当前路线**。旧机 region8 只保留 8 对完整对照，不与新机合并。Windows 新测发现并修正重叠图形裁剪回退，最终 10 对编辑三项中位等待 23.730 → 18.726 秒。[逐对结果、测试与限制](evidences/13-integrated.md#重叠回退修正和复测) · [停止和重启条件](review.md#windows-复核与停止决定)。未测层和资源验收维持未勾选。按本轮新授权准备 v0.0.2，发布说明只列实际行为变化。
+
+## v0.0.2 发行回执
+
+[正式候选 49214210378](https://github.com/NAMEWTA/huhucapture/actions/runs/49214210378) 对应提交 8c8c80f2a21833bf7341b82af1b345acf5ecf4c0，聚合制品 16724059104。Windows、Linux 安装和生产 Qt 关于页各自两包下载通过。Linux MP3 兼容任务首次安装依赖时软件源返回 403，原运行仅重试失败项后解码及汇总成功。[Qt](https://github.com/NAMEWTA/huhucapture/actions/runs/49214210441)、[原生 GIF](https://github.com/NAMEWTA/huhucapture/actions/runs/49214210461)、[视频](https://github.com/NAMEWTA/huhucapture/actions/runs/49214210417) 均在相同提交通过。
+
+[发布工作流](https://github.com/NAMEWTA/huhucapture/actions/runs/49230290350) 于 2026-12-14 06:53 UTC 公开 [v0.0.2](https://github.com/NAMEWTA/huhucapture/releases/tag/v0.0.2)。06:56 UTC 以 dev-verify-public-release 的 verify.py、相同来源 SHA 和 --expect-latest 复核。Release ID 481215710，最新版，14 项资产摘要一致，四个安装包和两份清单均重新下载核验。[公开清单原件及回执](source/public-v0.0.2.zip)。本次只补记发行证据，不移动标签。
