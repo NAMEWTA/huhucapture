@@ -17,7 +17,7 @@
 | 决策 | 问题、选择、真实替代方案、取舍、后果和重新考虑条件 | `.agents/dev/notes/decisions/<date-topic>.md` |
 | 错误经验 | 症状、触发条件、已核实原因、处理方法及验证证据 | `.agents/dev/notes/errors/<topic>.md` |
 | 学习说明 | 按业务路径解释模块如何串联，保留必要术语与证据 | `.agents/dev/notes/learning/<topic>.md` |
-| 环境事实 | 环境/实例、部署版本、运行配置、运维命令和凭据引用 | `.agents/dev/deploy/<environment>/runbook.md` |
+| 环境事实 | 环境/实例、部署版本、运行配置、运维命令和凭据引用 | 实际运维工作根的环境手册，历史位置按事实引用 |
 
 已有对应文档先按真实位置核对引用；新增知识统一放入 `.agents/dev/` 对应分区，避免复制已有正文。明确维护既有记录时直接更新它，并在统一根目录保留必要导航。不要将同一 ADR 同时复制到 change、knowledge 和 deployment；保留一个主要记录，其他位置链接它。
 

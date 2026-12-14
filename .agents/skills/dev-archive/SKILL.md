@@ -24,7 +24,7 @@ description: 在需求收尾或整理项目记忆时，核对代码与交付证�
 | 可复用的错误经验 | `.agents/dev/notes/errors/<topic>.md` |
 | 模块学习说明 | `.agents/dev/notes/learning/<topic>.md` |
 | 有历史价值的退役笔记 | `.agents/dev/archive/notes/`，保留原分类和文件名 |
-| 部署现状与发布历史 | `.agents/dev/deploy/<environment>/runbook.md`、`releases/` |
+| 部署现状与发布历史 | 实际运维根的环境手册和发布 run，历史档案按原路径引用 |
 
 不要在 `.agents/skills/` 内写项目数据。除安装器按所选领域补齐的目录说明骨架外，只创建本次需要的文件；不建立 JSON 台账、全局状态机、必填空文档或知识数据库。
 

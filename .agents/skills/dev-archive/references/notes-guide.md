@@ -16,7 +16,7 @@
 | 学习导读 | `.agents/dev/notes/learning/<topic>.md` | 串联完整业务路径 |
 | 需求历史 | `.agents/dev/archive/changes/<result>/<type>_<YYYY-MM-DD>-<slug>/` | 按[收尾方法](change-closure.md)保留交付或明确不实施事实，旧历史不自动迁移 |
 | 退役笔记 | `.agents/dev/archive/notes/` | 保留独立历史价值 |
-| 环境记录 | `.agents/dev/deploy/<environment>/` | 运行手册与发布证据分开 |
+| 环境记录 | ops 环境手册及对应发布 run | 运行手册与发布证据分开 |
 
 知识笔记日期表示首次提出主题的时间，依据真实记录；归档 change 日期沿用原任务的创建日期。不要为已有笔记批量重新命名。跨文档使用项目内相对 Markdown 链接。当前源码位置还应提供可搜索符号，不能只依靠容易漂移的行号。
 
