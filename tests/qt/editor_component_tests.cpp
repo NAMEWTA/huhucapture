@@ -600,7 +600,10 @@ void partialPreviews()
     require(canvas.document().activeCount() == 3, "Add eraser away from the scaled outline");
     canvas.setTool(Tool::Ellipse);
     canvas.setToolStyle(Tool::Ellipse, {.value = 7.f, .filled = true});
-    drag(canvas, {65, 53}, {261, 244});
+    // Keep the press well below the diagonal mosaic stroke. Its hit band
+    // changes with DPI, even when the original image size is unchanged.
+    constexpr QPointF ellipseCorner{59, 109};
+    drag(canvas, ellipseCorner, {261, 244});
     require(canvas.document().activeCount() == 4, "Add ellipse away from the scaled outline");
     canvas.setTool(Tool::Rectangle);
     drag(canvas, {350, 285}, {88, 74});
@@ -619,9 +622,9 @@ void partialPreviews()
         check("finish resize", [&] {
             sendMouse(canvas, QEvent::MouseButtonRelease, canvas.sourceToView({350, 285}), Qt::LeftButton, Qt::NoButton);
         });
-        const auto hoverArea = check("change to ellipse", [&] { hover({65, 53}); });
+        const auto hoverArea = check("change to ellipse", [&] { hover(ellipseCorner); });
         if (hoverArea != QRegion(canvas.rect()))
-            require(!hoverArea.contains(canvas.sourceToView({178, 148}).toPoint()),
+            require(!hoverArea.contains(canvas.sourceToView({160, 176}).toPoint()),
                 "hovering a filled ellipse cannot change its center pixels");
         check("clear handles", [&] { hover({370, 12}); });
         check("undo outline", undo);
