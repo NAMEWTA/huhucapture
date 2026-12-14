@@ -7,122 +7,133 @@
 
 # huhucapture
 
-**huhucapture** 是面向 Windows 和 Linux 的截图、标记与录屏工具，由 [NAMEWTA](https://github.com/NAMEWTA) 维护。它将矩形范围、彩色编号和右侧说明整理到同一张截图中，也提供钉图、长截图、GIF / MP4 录屏与二维码识别。
+**huhucapture** 是 Windows 和 Linux 上的截图、批注与录屏工具。框选屏幕区域后，可以给不同位置画框、编号并填上说明。复制或保存时，标记和右侧的完整说明会与截图合成一张图，适合提交 Bug、编写操作说明或做界面评审。
 
-项目属于 [huhu](https://github.com/NAMEWTA/huhu) 品牌家族，采用虎虎形象与截图范围角标。产品名称、程序文件、配置目录和发布资产统一使用 `huhucapture`。品牌资产及使用约定见 [品牌说明](docs/brand.md)。
+[下载最新稳定版](https://github.com/NAMEWTA/huhucapture/releases/latest) · [更新记录](CHANGELOG.md) · [提交问题](https://github.com/NAMEWTA/huhucapture/issues) · [开发文档](docs/readme.md)
 
-[下载最新稳定版](https://github.com/NAMEWTA/huhucapture/releases/latest) · [全部版本](https://github.com/NAMEWTA/huhucapture/releases) · [提交问题](https://github.com/NAMEWTA/huhucapture/issues) · [更新记录](CHANGELOG.md)
-
-Windows 和 Linux 使用同一套 Qt 界面和编辑器。平台能力、用户数据保护以及验证范围见 [Qt 应用](docs/qt-application.md) 和 [验证指南](docs/validation.md)。
-
-## 截图与说明，一起保存
-
-![huhucapture 的范围批注合成示例](docs/banner.png)
-
-上图展示实际编辑器复制出的合成图片。每个矩形、左上角编号和右侧条目使用同一颜色；删除某项后，其他编号与颜色保持不变，因此编号可以不连续。
-
-### 范围批注
-
-1. 框选截图后点击图像标记按钮，或按住 `Ctrl` 完成框选，进入编辑窗口。
-2. 选择普通 **序号** 旁的 **批注** 工具，在图片上按住左键拖出需要说明的矩形。
-3. 松开鼠标后，在右侧输入说明，支持多行。边框和左上角的小编号自动采用相同主题色，无需选择颜色。
-4. 点击已有编号、边框或右侧条目编辑说明；拖动编号或边框移动整块范围，拖动边角控制点调整大小。
-5. 保存或复制时，原图、所有标记和完整说明栏合成一张图片。
-
-批注矩形可向任意方向拖出；单击与过小的误拖不会留下空框。矩形内部保持透明，可继续添加标记或嵌套批注。收起说明栏只影响编辑界面，已有说明仍会完整导出。
-
-导出先自动换行、调整字号与间距，必要时增加画布高度或右侧列数，保留原图像素。超过设备尺寸或内存预算时会提示导出失败并保留编辑内容；不会静默截断说明。完整规则见 [批注使用与导出](docs/annotations.md)。
-
-## 功能
-
-| 场景 | 能力 |
-| --- | --- |
-| 截图与钉图 | 区域截图、拾色器、图像编辑、钉图预览与缩放 |
-| 长内容 | 滚动长截图 |
-| 录屏 | GIF / MP4；MP4 可选择系统声音与麦克风 |
-| 绘图 | 矩形、椭圆、箭头、普通序号、线条、文字、马赛克、橡皮擦 |
-| 范围说明 | 矩形批注、自动配色与稳定编号、右侧多行说明、合图保存与复制 |
-| 二维码 | 识别截图中的二维码并复制内容 |
-| 媒体历史 | 保存/复制自动归档、截图缩略图、视频封面、再次复制、打开目录、回收站清理 |
-| 日常使用 | 默认 F1 截图、托盘、用完即走、便携配置、多语言、重新设计的设置页 |
-
-工具条采用 **44 × 44 逻辑像素点击区域、24 逻辑像素图标**，随显示器 DPI 调整，空间不足时自动换行。普通序号和范围批注是独立工具。项目不提供 OCR 功能。
-
-框选后点击截图工具条上的 **钉住**，可将当前选区贴在其他窗口上方。未启用绘图工具时，按住图片即可拖动。用贴图工具栏的 **关闭** 或 `Esc` 关闭。也可在框选时按住 `Ctrl` 并松开鼠标直接贴图。Wayland 上的窗口层级由桌面合成器决定。
-
-## 剪切复制板：随时找回截图与录屏
-
-点击保存或工具条上的完成复制按钮后，截图、批注合图、长截图和录屏都会自动归档到 **系统“文档”目录下的 `huhucapture` 文件夹**。程序使用操作系统提供的文档目录，包括 Windows 的重定向位置。
-
-文件按本地时间命名为 `YYYYMMDD-HHMMSS.png`、`.gif` 或 `.mp4`。同一秒保存同类型文件时追加 `-001`、`-002`，保留每一次结果。另存为默认从该目录开始；选择其他位置后，归档副本仍保留。
-
-截图工具条的 **二维码识别右侧** 新增“剪切复制板”图标。打开后以列表查看历史截图与视频封面，可以逐项复制、打开所在文件夹，也可以一键清除。图片复制为图像，视频复制为可粘贴的媒体文件。文件跨程序重启保留；已完成录屏即使取消另存为，也可在这里重新找到。
-
-历史窗口采用紧凑列表：预览、文件信息和操作分别对齐，复制、目录与翻页按钮保持统一的桌面尺寸，只有多页内容才显示分页按钮。缩略图保留媒体比例，长文件名按可用空间省略，窗口受当前工作区约束；列表滚动与操作命中使用同一套位置规则。
-
-也可以从托盘右键菜单直接打开“剪切复制板”。一键清除会先确认，默认把列表中的归档媒体送入系统回收站；如果 Windows 无法回收，会再次提示确认。它只管理归档目录顶层符合命名规则的 PNG / GIF / MP4，不递归处理其他文件，也不删除另存到其他位置的副本。失败或取消后保留剩余项并刷新列表。完整边界见 [媒体历史设计](docs/media-history.md)。
-
-### 更协调的桌面设置
-
-设置页沿用指定的 [Apple 设计语言](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/apple/DESIGN.md)，采用紧凑的桌面比例：720 × 500 逻辑像素窗口、居中的内容列、14px 正文与 32px 控件，中性浅灰画布搭配白色分组和单一蓝色交互。通用、快捷键和关于页面共用字体、对齐与间距规则。
-
-语言下拉框与展开列表使用一致的字号和样式，当前语言有勾选提示。方向键移动高亮，Enter 确认；Esc 或点击外部取消。归档目录可以直接打开，较长路径保留完整操作目标。比例、弹层和 DPI 约定见 [设计文档](docs/design.md)。
+![huhucapture 导出的范围批注示例，左侧矩形中的编号与右侧说明一一对应](docs/banner.png)
 
 ## 下载与运行
 
-从最新稳定发行选择相应平台的完整包。文件名和安装步骤见 [v0.0.1 发行说明](releases/v0.0.1.md)。
+打开[最新稳定版](https://github.com/NAMEWTA/huhucapture/releases/latest)，在 **Assets** 中选择应用安装包。若要手动核对下载文件，可与同一发行的 `SHA256SUMS.txt` 比对。
 
-| 平台 | 安装与运行 |
+| 平台 | 选择哪个包 | 如何启动 |
+| --- | --- | --- |
+| Windows x64，Windows 10 1809 或以上 | 文件名以 `-windows-x64-setup.exe` 结尾的安装器 | 关闭正在运行的旧版，运行安装器，再从开始菜单启动。 |
+| Windows x64，便携运行 | 文件名以 `-windows-x64.zip` 结尾的便携包 | 完整解压到一个新目录，运行其中的 `huhucapture.exe`。不要只复制 EXE。 |
+| Linux amd64，Ubuntu 24.04 构建基线 | 文件名以 `-linux-amd64.deb` 结尾的 DEB | 用系统包管理器安装，再从应用菜单或以 `huhucapture` 启动。 |
+| Linux amd64，免安装运行 | 文件名以 `-linux-amd64.AppImage` 结尾的 AppImage | 给下载的文件添加执行权限，再运行该文件。 |
+
+例如，下载 v0.0.2 的对应文件后，在下载目录执行下面其中一组命令。新版替换为实际文件名：
+
+```sh
+# DEB
+sudo apt install ./huhucapture-v0.0.2-linux-amd64.deb
+huhucapture
+
+# AppImage
+chmod +x ./huhucapture-v0.0.2-linux-amd64.AppImage
+./huhucapture-v0.0.2-linux-amd64.AppImage
+```
+
+如果 AppImage 因 FUSE 无法启动，可试用 `APPIMAGE_EXTRACT_AND_RUN=1 ./huhucapture-v0.0.2-linux-amd64.AppImage`。这种方式仍需要主机满足系统库和桌面依赖。[平台支持](docs/platform-support.md) · [全部版本](https://github.com/NAMEWTA/huhucapture/releases)
+
+### 第一次截图
+
+1. 启动应用，按默认快捷键 `F1`，或从托盘菜单发起截图。没有可用托盘时，从应用的启动窗口进入。
+2. 拖动选取范围。只需要原图时，点截图工具条上的 **完成复制** 或 **保存**；需要加标记时，点 **图像标记**。
+3. 粘贴到目标应用，或到托盘菜单的 **剪切复制板** 找回归档。Linux Wayland 若不能使用 `F1`，先用托盘或启动窗口发起，并在桌面对话框中选择来源和授权。
+
+## 截图与说明，一起保存
+
+### 范围批注
+
+1. 在编辑器选择普通 **序号** 旁的 **批注**，在原图上向任意方向拖出一个矩形。
+2. 松开鼠标，在右侧填写说明。支持多行；边框、左上角的小编号和说明条目自动使用同一颜色。
+3. 点编号、边框或右侧条目可编辑文字。拖动编号或边框移动范围，拖动边角控制点调整大小。透明的矩形内部仍可继续绘图或放置另一条批注。
+4. 保存或复制整图。收起说明栏只影响编辑界面，导出仍包含所有有效批注及完整说明。
+
+单击或过小的误拖不会留下空框。删除批注后，其他条目的编号和颜色保持不变，编号可以不连续。导出保留原图像素，必要时增加画布高度或说明列数；超过尺寸或内存限制时，应用报告失败并保留编辑内容，不截断说明。[批注说明](docs/annotations.md)
+
+## 功能
+
+| 想做什么 | 应用入口和结果 |
 | --- | --- |
-| Windows x64 · Windows 10 1809 及以上 | 运行安装器，或将便携 ZIP 完整解压到新目录后启动 |
-| Linux amd64 · Ubuntu 24.04 构建基线 | 使用包管理器安装 DEB，或为 AppImage 添加执行权限后运行 |
+| 截图、取色 | 选择区域，使用放大镜或拾色器，可复制 RGB、HEX、CMYK。 |
+| 绘图标记 | 用矩形、椭圆、箭头、普通序号、线条、文字、马赛克或橡皮擦编辑截图。 |
+| 把图贴在窗口上方 | 选区工具条点 **钉住**，也可在框选时按住 `Ctrl` 并松开鼠标。未选绘图工具时拖动图片可移动贴图，`Ctrl` + 滚轮缩放，`Esc` 或关闭按钮退出贴图。Wayland 窗口层级由合成器决定。 |
+| 截取长页面 | 点 **长截图**，滚动内容后完成拼接。在不支持自动滚动的后端上，按提示手动滚动；Wayland 必须使用已授权的来源。 |
+| 录屏 | 点 **录屏**，选择 GIF 或 MP4；MP4 可按实际设备选用系统声音和麦克风。停止后先完成编码再归档。 |
+| 读取二维码 | 在截图工具条选择 **二维码识别**，识别后复制内容；应用不提供 OCR。 |
+| 找回旧图或录屏 | 打开 **剪切复制板**，预览、再次复制或打开归档目录。 |
 
-各平台的采集方式和适用范围见 [平台支持](docs/platform-support.md)。
+Windows 使用原生采集。Linux X11 直接从桌面采集；Wayland 通过桌面的 Portal 授权和 PipeWire 获取画面。全局快捷键、窗口定位和录制停止入口取决于桌面实际提供的能力。无法授权或取消时，该次采集不会继续。[平台限制](docs/platform-support.md) · [录制控制](docs/recording-controls.md)
 
-在 **设置 → 关于** 可以下载本平台的完整更新包。校验通过后，文件保存在系统下载目录，由用户手动安装或解压。见 [更新下载](docs/updates.md)。
+## 剪切复制板：随时找回截图与录屏
+
+完成截图、标记图或长截图的保存或复制时，成品会自动归档。录屏完成编码后才归档；即使随后取消另存为，也可以找回已归档的录屏。
+
+- **存在哪里：**系统“文档”目录下的 `huhucapture`。采用操作系统提供的路径，包含重定向的文档目录。
+- **如何命名：**本地时间 `YYYYMMDD-HHMMSS` 加 `.png`、`.gif` 或 `.mp4`。同秒同格式会追加 `-001` 等后缀，不覆盖前一份。在其他位置另存时，归档副本仍保留。
+- **如何找回：**从托盘菜单打开 **剪切复制板**，或点截图工具条中二维码识别右侧的入口。图片可再次复制为图像，录屏可作为媒体文件粘贴到接受文件的应用。
+- **清理会影响什么：**一键清除需要确认，只处理归档目录顶层、符合命名规则的媒体，优先送到系统回收站。不会递归删除子目录，也不会删除另存到其他位置的副本。Windows 无法回收时会再次询问。
+
+归档失败会显示原因；截图保留可编辑状态，录屏保留可恢复的临时结果。[媒体历史与失败处理](docs/media-history.md)
 
 ### 常用操作
 
 | 操作 | 快捷方式 |
 | --- | --- |
-| 开始截图（默认全局快捷键） | `F1` |
-| 保存完整图片 | `Ctrl+S` |
-| 复制完整图片 | 非文字编辑状态下 `Ctrl+C`、`Enter` 或双击 |
-| 图形撤销 / 重做 | 非文字编辑状态下 `Ctrl+Z` / `Ctrl+Y` |
-| 约束图形 | 绘制时按住 `Shift`，适用于普通矩形、椭圆和直线 |
-| 钉图预览缩放 | `Ctrl` + 鼠标滚轮 |
-| 复制颜色 | 截图拾色时 `Ctrl+R`（RGB）、`Ctrl+H`（HEX）、`Ctrl+K`（CMYK） |
+| 开始截图 | `F1`（默认全局快捷键，可在设置更改，取决于桌面授权） |
+| 保存整图 | 编辑器内 `Ctrl+S` |
+| 复制截图或整图 | 框选后按 `Enter`。在编辑器内且未输入文字时，可按 `Ctrl+C`、`Enter` 或双击。 |
+| 撤销或重做图形操作 | 非文字编辑状态下 `Ctrl+Z` / `Ctrl+Y` |
+| 约束普通矩形、椭圆或直线 | 绘制时按住 `Shift` |
+| 缩放钉图 | `Ctrl` + 鼠标滚轮 |
+| 复制选区中的颜色 | `Ctrl+R`（RGB）、`Ctrl+H`（HEX）、`Ctrl+K`（CMYK） |
 
-文字或批注输入框拥有焦点时，文字输入、选择、删除与 `Ctrl+C` 由输入框处理；`Ctrl+S` 仍可保存整图。按 `Esc` 结束输入后再执行整图复制。当前批注输入框没有独立的文字撤销栈，输入时不会将 `Ctrl+Z` / `Ctrl+Y` 转成整条批注的撤销或重做。
+在文字或批注输入框中，`Ctrl+C` 复制选中文字，`Ctrl+S` 仍保存整图。按 `Esc` 结束输入后再复制整图。批注输入时的 `Ctrl+Z` / `Ctrl+Y` 不会撤销或重做整条批注。
 
 ## 命令行
 
+以下以 PowerShell 和当前目录中的 Windows 便携包为例。Linux DEB 把 `.\huhucapture.exe` 换为 `huhucapture`，AppImage 使用其实际路径。
+
 ```powershell
-# 完成当前截图任务后退出
-huhucapture.exe --auto-quit=true
+# 一次性截图。结束本次交互及输出后退出
+.\huhucapture.exe --auto-quit=true
 
-# 框选后进入对应功能
-huhucapture.exe --enter=pin
-huhucapture.exe --enter=long
-huhucapture.exe --enter=video
-huhucapture.exe --enter=qr
+# 框选后直接进入所选功能
+.\huhucapture.exe --enter=pin
+.\huhucapture.exe --enter=long
+.\huhucapture.exe --enter=video
+.\huhucapture.exe --enter=qr
 
-# 只启动托盘；参数也可组合
-huhucapture.exe --enter=tray
-huhucapture.exe --enter=long --auto-quit=true
+# 只启动托盘或启动入口
+.\huhucapture.exe --enter=tray
 ```
 
-`--enter=qrcode` 是 `--enter=qr` 的别名。上述参数控制桌面交互入口。
+`--enter=qrcode` 与 `--enter=qr` 等效。`--enter=long --auto-quit=true` 等参数可以组合。这些命令仍需桌面交互；一次性实例不注册全局快捷键，也不接管已经运行的常驻实例。
 
 ## 配置与语言
 
-Windows 默认配置文件是 `%appdata%\huhucapture\config.json`。Linux 使用系统用户配置目录。如果 EXE 同目录已有 `config.json`，程序优先使用它；可以预先创建空文件启用便携配置。
+在 **设置** 中调整语言、截图快捷键与自启动，并可打开媒体归档目录。各平台实际启用的能力和失败提示以设置页显示为准。
 
-额外语言优先从 EXE 同目录的 `Lang` 文件夹加载；该文件夹不存在时，使用 `%appdata%\huhucapture\Lang`。两处目录不会合并。简体中文与英语内置，其他语言的安装、编码与翻译约定见 [语言文件说明](docs/languages.md)。
+| 项目 | Windows | Linux |
+| --- | --- | --- |
+| 默认配置 | `%APPDATA%\huhucapture\config.json`；EXE 旁已有 `config.json` 时优先使用它。空文件也可启用旧式便携配置。 | Qt 用户配置目录中的 `huhucapture/config.json`；不写入 AppImage 的只读挂载目录。 |
+| 外部语言 | 先查 EXE 旁的 `Lang`；该目录不存在才回退到 `%APPDATA%\huhucapture\Lang`，不会合并。 | 支持从 Qt 用户数据目录下的 `Lang` 读取外部语言。 |
+
+两端都可以用 `--portable-dir=<绝对可写目录>` 指定配置所在目录，例如 `.\huhucapture.exe '--portable-dir=D:\HuhuCaptureData'`。这不会把媒体历史从系统文档目录一并移走。语言加载、文件命名和英语回退见[语言文件说明](docs/languages.md)。
+
+### 更新应用
+
+在 **设置 → 关于** 下载当前安装形态对应的完整包。程序校验文件后将其保存到系统下载目录。也可从[发行页](https://github.com/NAMEWTA/huhucapture/releases/latest)直接下载，再按对应方式安装或解压。以关于页实际提供的更新操作为准。[更新下载、便携包更新与恢复](docs/updates.md)
 
 ## 开发与维护
 
-CMake 是 Windows 和 Linux 共用的生产构建入口。纯核心测试可以独立运行：
+Windows 和 Linux 共用 C++20 与 Qt 6 Widgets 应用。截图、编辑、归档与交互逻辑共用，平台采集和系统服务由各自的适配层提供。
+
+仅验证共享核心需要 CMake 3.25+、Ninja 和 C++20 编译器，不需要 Qt。在仓库根目录运行：
 
 ```sh
 cmake --preset core
@@ -130,25 +141,19 @@ cmake --build --preset core --parallel 2
 ctest --preset core
 ```
 
-完整应用采用 `qt-application-windows` 和 `qt-application-linux` 预设。工具链、依赖恢复、安装树和同源包的核验见 [构建与发布](docs/building.md)。
+`core` 不生成桌面应用。恢复锁定的 Qt、Rust 及平台依赖后，Windows 使用 `qt-application-windows`，Linux 使用 `qt-application-linux`。完整命令、依赖版本和包验证见[构建与发布](docs/building.md)。
 
-| 文档 | 内容 |
+| 要做什么 | 从这里开始 |
 | --- | --- |
-| [文档地图](docs/readme.md) | 按问题查找设计、工程和验证约定 |
-| [工程约定](docs/conventions.md) | 目录、编码、资源、错误处理与文档规范 |
-| [媒体历史](docs/media-history.md) | 归档目录、命名、保存失败和清理边界 |
-| [界面设计](docs/design.md) | 设置与媒体历史的字体、颜色、布局及交互 |
-| [批注说明](docs/annotations.md) | 交互、稳定身份、完整导出和失败语义 |
-| [架构与扩展](docs/architecture.md) | 目录职责、资源所有权、数据流、性能约束 |
-| [更新下载](docs/updates.md) | 系统 Downloads、下载完成条件与文件保护边界 |
-| [构建与发布](docs/building.md) | 固定依赖、本地构建、Actions、版本与资产 |
-| [验证指南](docs/validation.md) | 自动测试范围、证据路径、手工验收 |
-| [贡献指南](CONTRIBUTING.md) | 开发流程、改动边界与提交要求 |
-| [自动化协作约定](AGENTS.md) | 面向代码代理的仓库规范 |
-| [品牌说明](docs/brand.md) | 虎虎标志、SVG / PNG / ICO 与使用方式 |
+| 理解模块、数据流和平台边界 | [架构](docs/architecture.md)、[Qt 应用](docs/qt-application.md)、[数据保护](docs/runtime-boundaries.md) |
+| 核对编辑、归档或界面设计规则 | [批注](docs/annotations.md)、[媒体历史](docs/media-history.md)、[界面设计](docs/design.md) |
+| 构建、打包或验证桌面行为 | [构建说明](docs/building.md)、[Qt 打包](docs/qt-packaging.md)、[验证指南](docs/validation.md) |
+| 提交修改 | [贡献指南](CONTRIBUTING.md)、[工程约定](docs/conventions.md)、[协作约定](AGENTS.md) |
+
+[文档地图](docs/readme.md)收录其余专题。提问题时，建议附上版本、安装包类型、系统版本、复现步骤和报错；Linux 再注明 X11 或 Wayland。如需截图，先遮盖敏感内容。
 
 ## 致谢与许可
 
-感谢 [xland / ScreenCapture](https://github.com/xland/ScreenCapture)、[Ling](https://github.com/xland/Ling) 的原作者和贡献者，为截图、编辑和录屏提供了早期基础。
+感谢 [xland / ScreenCapture](https://github.com/xland/ScreenCapture) 与 [Ling](https://github.com/xland/Ling) 的原作者和贡献者提供早期基础。
 
-项目源码采用 MIT 许可。分发时请保留适用的许可和版权声明。[MIT 许可](LICENSE) · [第三方通知](third_party/NOTICE.md)
+huhucapture 由 [NAMEWTA](https://github.com/NAMEWTA) 维护，属于 [huhu](https://github.com/NAMEWTA/huhu) 品牌家族。标志和资源使用见[品牌说明](docs/brand.md)。项目源码采用 [MIT 许可](LICENSE)；分发请保留适用的[第三方通知](third_party/NOTICE.md)和许可材料。
