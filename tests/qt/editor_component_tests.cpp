@@ -199,7 +199,8 @@ void historyAndCaptureLoss()
 {
     UIQ::EditorCanvas canvas; load(canvas, pixels()); canvas.setTool(UIQ::EditorTool::Annotation);
     drag(canvas, {120, 100}, {340, 300});
-    drag(canvas, {190, 170}, {270, 240});
+    // Stay clear of the DPI-scaled upper-left badge even at 300%.
+    drag(canvas, {230, 200}, {310, 270});
     require(canvas.document().activeCount() == 2, "transparent annotation interior permits nesting");
     press(canvas, {440, 30}); move(canvas, {570, 110});
     QEvent ungrab(QEvent::UngrabMouse); QApplication::sendEvent(&canvas, &ungrab);
@@ -592,12 +593,15 @@ void partialPreviews()
     canvas.setToolStyle(Tool::Rectangle, {.value = 8.f});
     drag(canvas, {22, 24}, {214, 172});
     canvas.setTool(Tool::Mosaic);
-    drag(canvas, {8, 8}, {160, 92});
+    drag(canvas, {1, 1}, {160, 92});
+    require(canvas.document().activeCount() == 2, "Add mosaic away from the scaled outline");
     canvas.setTool(Tool::Eraser);
     drag(canvas, {250, 160}, {140, 85});
+    require(canvas.document().activeCount() == 3, "Add eraser away from the scaled outline");
     canvas.setTool(Tool::Ellipse);
     canvas.setToolStyle(Tool::Ellipse, {.value = 7.f, .filled = true});
-    drag(canvas, {95, 53}, {261, 244});
+    drag(canvas, {65, 53}, {261, 244});
+    require(canvas.document().activeCount() == 4, "Add ellipse away from the scaled outline");
     canvas.setTool(Tool::Rectangle);
     drag(canvas, {350, 285}, {88, 74});
     require(canvas.document().activeCount() == 5, "Set up overlapping box and effect layers");
@@ -615,7 +619,7 @@ void partialPreviews()
         check("finish resize", [&] {
             sendMouse(canvas, QEvent::MouseButtonRelease, canvas.sourceToView({350, 285}), Qt::LeftButton, Qt::NoButton);
         });
-        const auto hoverArea = check("change to ellipse", [&] { hover({95, 53}); });
+        const auto hoverArea = check("change to ellipse", [&] { hover({65, 53}); });
         if (hoverArea != QRegion(canvas.rect()))
             require(!hoverArea.contains(canvas.sourceToView({178, 148}).toPoint()),
                 "hovering a filled ellipse cannot change its center pixels");
@@ -636,6 +640,36 @@ void partialPreviews()
     check("undo clipped box", undo);
     check("redo clipped box", redo);
     std::cout << "PASS partial paint, zoom, clipping, effect fallback, history and full pixel comparisons\n";
+}
+
+void overlappingPreviews()
+{
+    UIQ::EditorCanvas canvas;
+    load(canvas, pixels({480, 360}));
+    canvas.setTool(UIQ::EditorTool::Rectangle);
+    for (int i = 79; i >= 0; --i) {
+        const QPointF start(20 + 30 * (i % 10), 20 + 30 * (i / 10));
+        press(canvas, start);
+        move(canvas, {410, 310});
+        sendMouse(canvas, QEvent::MouseButtonRelease, canvas.sourceToView({410, 310}), Qt::LeftButton, Qt::NoButton);
+    }
+    require(canvas.document().activeCount() == 80, "Create overlapping outlines with a common corner");
+    drag(canvas, {424, 20}, {469, 67});
+    canvas.setTool(UIQ::EditorTool::None);
+    settle();
+    PaintRegions watch;
+    canvas.installEventFilter(&watch);
+    require(canvas.undo(), "Undo an isolated outline");
+    QCoreApplication::sendPostedEvents(&canvas, QEvent::UpdateRequest);
+    require(!watch.damage.isEmpty() && watch.damage != QRegion(canvas.rect()),
+        "An isolated outline still repaints locally in a large document");
+    const auto before = canvas.grab().toImage();
+    watch.damage = {};
+    require(canvas.undo(), "Undo a dense outline");
+    QCoreApplication::sendPostedEvents(&canvas, QEvent::UpdateRequest);
+    require(watch.damage == QRegion(canvas.rect()), "Avoid fragmented clipping across overlapping outlines");
+    require(!sameBytes(before, canvas.grab().toImage()), "Undo changes the visible outline");
+    require(canvas.redo() && sameBytes(before, canvas.grab().toImage()), "Redo restores the overlapping outlines");
 }
 
 void scaledPreviews()
@@ -709,8 +743,12 @@ void selectionChromeAndWheel()
     const QPointF handle(middle.x, middle.y);
     const auto radius = model.radius();
     sendMouse(canvas, QEvent::MouseMove, canvas.sourceToView(handle), Qt::NoButton, Qt::NoButton);
-    for (int i = 0; i < 6; ++i) wheel(canvas, handle);
-    require(model.radius() == radius + 6, "continuous wheel resizing retains its moving handle target until pointer motion");
+    for (int i = 0; i < 6; ++i) {
+        wheel(canvas, handle);
+        // Fractional DPI round-trips each pixel step through a logical float.
+        require(qFuzzyCompare(model.radius(), radius + float(i + 1)),
+            "continuous wheel resizing retains its moving handle target until pointer motion");
+    }
     const auto wheelPreview = canvas.grab().toImage();
     sendMouse(canvas, QEvent::MouseMove, canvas.sourceToView({40, 100}), Qt::NoButton, Qt::NoButton);
     require(!sameBytes(canvas.grab().toImage(), wheelPreview), "number handles return on pointer motion after wheel adjustment");
@@ -814,7 +852,7 @@ int main(int argc, char** argv)
                   << QGuiApplication::platformName().toStdString() << '\n';
         sourceOwnershipAndScale(); nineToolRendering(directory); historyAndCaptureLoss(); windowDeactivation();
         textFocusAndToolbar(directory); notesAndOutput(directory); imageFrame(); zoomAndPureImage();
-        hoverUpdates(); partialPreviews(); scaledPreviews(); selectionChromeAndWheel(); inlineNoteLayout(directory);
+        hoverUpdates(); partialPreviews(); overlappingPreviews(); scaledPreviews(); selectionChromeAndWheel(); inlineNoteLayout(directory);
         std::cout << "PASS real Qt editor component contracts (physical multi-monitor/IME sessions remain separate acceptance)\n";
         return 0;
     } catch (const std::exception& error) {

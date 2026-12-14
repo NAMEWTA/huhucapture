@@ -21,8 +21,14 @@ void require(bool value, const char* message) { if (!value) throw std::runtime_e
 void waitFor(const std::function<bool()>& predicate)
 {
     QElapsedTimer elapsed; elapsed.start();
-    while (!predicate() && elapsed.elapsed() < 10000) { QCoreApplication::sendPostedEvents(); QApplication::processEvents(); QThread::msleep(2); }
-    require(predicate(), "the actual capture operation completes within its test deadline");
+    // A cursor check requests a fresh native frame. Do not issue another
+    // request after observing the expected position.
+    while (!predicate()) {
+        require(elapsed.elapsed() < 10000, "the actual capture operation completes within its test deadline");
+        QCoreApplication::sendPostedEvents();
+        QApplication::processEvents();
+        QThread::msleep(2);
+    }
 }
 struct Result { Capture::Snapshot source; Capture::Failure failure; };
 class ColorWindow final : public QWidget {

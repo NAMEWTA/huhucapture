@@ -127,3 +127,9 @@
 - `strict-timeout-text-red.log` 以非空中文文本复现 `AttributeError`。修正后 `strict-timeout-text-green.log` 共 9 组通过。`strict-timeout-retention/trial0.jsonl` 至 `trial3.jsonl` 用模拟的超时异常走真实记录路径，文本、字节、空值及末尾截断的 UTF-8 均写成失败行，损坏字符用 U+FFFD 替换。该试验不能代替 Windows 管道原生测试。
 - `strict-final-replay.log` 复读协议 1、2、3 的原件，12 个宽高变异全部拒绝，4 个畸形进程输出全部落盘。用补强规则重算上一版主组、小文档的 A/A 与 A/B，逐一比对逐对值、汇总表、次序表和小文档分段表，均相同。中断的第 12 批和超时的第 19 批仍判为不完整。
 - 相对审查清单仅更改 [compare.py](../../../../tests/qt/performance/compare.py) 和 [compare_tests.py](../../../../tests/qt/performance/compare_tests.py)。复核改后 `review-v8-resolved.sha256` 的 7 项，清单摘要 `2c2d39260328817f4fef915ce5c8e6d3c1e6c1707232f4c0ea9a9bd52ab79617`。产品与测量程序的冻结和实测另见[集成验证](evidences/13-integrated.md#修正后的复验安排)。
+
+## Windows 复核与停止决定
+
+[10 对校准、10 对筛查和 10 对修正后复测](evidences/13-integrated.md#重叠回退修正和复测)发现仅看像素数会遗漏重叠图形裁剪开销。首次候选不保留原样。扩大密集碎片刷新区域后逐对输出相同，三项合计等待下降，单项尾部与全资源仍不能宣告通过。测试修正保留原生桌面、工具栏可见性、真实指针移动与恢复要求。
+
+按规格第 4 节第 6 项与 [07](evidences/07-ceiling.md) 停止同一采样规则下的整体千倍路线。X11 基准整轮中位数对应千倍预算 92.523 ms，两项自动滚动名义等待 5176 ms。恢复此路线需先能在原契约下消除该必要等待，或另立契约重新测量。不得用本次发布代替 13 票未完成的全平台分层和资源验收。

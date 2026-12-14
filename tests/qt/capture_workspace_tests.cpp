@@ -225,9 +225,11 @@ QRect selectActual(Journey& journey, ColorWindow& pattern)
     return selected;
 }
 
-void clickCaptureTool(Journey& journey, const QString& name)
+void clickCaptureTool(Journey& journey, QScreen* selectionScreen, const QString& name)
 {
-    auto* surface = journey.window().dialogParent();
+    // The active overlay can be on another monitor. These selections are
+    // entirely inside the screen displaying the test pattern.
+    auto* surface = journey.window().dialogParent(selectionScreen);
     auto* button = surface ? surface->findChild<QToolButton*>(name) : nullptr;
     require(button && button->isVisible() && button->isEnabled(), "Find the actual enabled selection toolbar action");
     button->click();
@@ -292,7 +294,7 @@ void placementJourneys()
             const auto origin = place(selected.topLeft());
             const QRect selection(origin, place(selected.bottomRight()));
             FirstPaint first(action.window);
-            clickCaptureTool(journey, action.button);
+            clickCaptureTool(journey, pattern.screen(), action.button);
             waitFor([&] { return first.view != nullptr; }, "Observe first paint of the chosen tool");
             std::cout << action.window.toStdString() << " selection " << origin.x() << ',' << origin.y()
                 << " first frame " << first.frame.x() << ',' << first.frame.y() << ' '
@@ -358,7 +360,7 @@ void actualDesktop()
 
     selected = selectActual(journey, pattern);
     expected = journey.session().snapshot().image.copy(selected);
-    clickCaptureTool(journey, QStringLiteral("capture.tool.pin"));
+    clickCaptureTool(journey, pattern.screen(), QStringLiteral("capture.tool.pin"));
     waitFor([&] { return journey.completed == 3 && !journey.captureBusy() && journey.editors.size() == 2; },
         "Pin admission and presentation drain complete exactly one capture");
     editor = journey.editors.back();

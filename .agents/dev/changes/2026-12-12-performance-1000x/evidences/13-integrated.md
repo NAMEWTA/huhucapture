@@ -608,3 +608,55 @@ PY
 | `13-v8-frozen.sha256` | `33e0f852285978f488c58271541b551c1297a5eb58c41f14a7a34928e0f69440` |
 
 使用 `diagnostic/rollbackA` 与重新链接的 `diagnostic/rollback8` 重做[同目录回退](#同目录回退演练)。`HH_RECOVERY_ROOT="$R/diagnostic/rollback-8"`，其余条件及源码摘要不变。`rb-8-{init,candidate,restored,confirm}.log` 记录条目数依次为 1、2、3、3。原版重新导入撤销提交的录屏成功。取消、排空、拒绝截断媒体与既有文件内容检查均通过。`rb-8-confirm-before.sha` 和 `rb-8-final.sha` 完全相同。
+
+## 换机后复核 region8
+
+从保留 7b11cf0 历史的仓库根运行 `python -B .agents/dev/changes/2026-12-12-performance-1000x/source/replay_region8.py`。脚本逐项核验 [交接包](../source/pause-20261214.zip) 中的 40 个文件、驱动和 7b11cf0 的 7 个产品文件，再调用协议 3 的 `read_pairs`。检查每批 15 个场景、种子、顺序、环境、进程时间、回执和输出，排除跨批重用进程时间。原机两个可执行文件和 MP4 夹具未随包保存，只能核对记录中的构建摘要。诊断文件不参与配对。
+
+| X11 新进程层 | 完整对数 | A 最小 / 中位 / 最大（秒） | B 最小 / 中位 / 最大（秒） |
+| --- | ---: | ---: | ---: |
+| 同版校准 01–05 | 10 | 84.284 / 94.722 / 100.349 | 85.231 / 93.277 / 102.412 |
+| 组合对照 01–04 | 8 | 78.063 / 82.300 / 85.768 | 46.080 / 48.298 / 50.602 |
+
+第 05 批只有 8 行，读取器报 `Missing or out-of-order pair`。同版校准和中断批均不计入 100 对目标。此机没有 X11 或受控 Wayland 会话，不能接续旧机序列。以上为旧样本复算，不能替代 region8 整套复验。
+
+## Windows 同机复核
+
+Windows x64，i7-12700，20 个逻辑处理器，64 GiB RAM，双屏，主屏 1920×1080、100%。Qt 6.12.1、VS 2022 v143、Rust 1.97.1。过程日志在本机 `temp/dev/2026-12-12-performance-1000x/win/`。仅为构建进程添加本机 ATL include 和 lib/x64，测试 PATH 含 Qt、锁定视频库和 7-Zip。未改依赖锁和生产采样规则。
+
+- `cmake --preset core`、`cmake --build --preset core --parallel 3` 后在普通 PowerShell 运行 `ctest --preset core`，44/44。首次从 vcvars64 环境直接执行时，CMake 已定位 rc.exe，application_receipts 期望的 MSBuild 查询未发生。退出该环境后独立测试与整套均通过。
+- `python scripts/build-native-rust.py --evidence artifacts/native-rust-v002 --target-dir artifacts/cargo/v002` 重建本机旧缓存，`cargo +1.97.1 test --manifest-path src/platform/rust/Cargo.toml --locked -p huhucapture-native --no-fail-fast --target-dir artifacts/cargo/v002` 通过 7 项。`python tests/qt/performance/compare_tests.py` 通过 9 项。
+- 生产预设使用上述 build-info.json，执行 `cmake --build --preset qt-application-windows` 和 `ctest --preset qt-application-windows`。首轮 95/99。补齐 7z 路径、复跑屏幕采集后，仍有两项在点击工具栏前失败。双屏下活动遮罩和显示选区工具栏的遮罩可能不同。测试改用实际图案窗口的屏幕寻找按钮，仍要求可见且可用。重建后 `ctest --preset qt-application-windows -R capture_workspace` 通过 3/3。
+- 生产预设整轮复跑 99/99。按 [Windows Qt 验证](../../../../../docs/building.md) 启用 HUHUCAPTURE_DESKTOP_VALIDATION，执行 `cmake --build artifacts/cmake/qt-validation --config <配置>` 和 `ctest --test-dir artifacts/cmake/qt-validation -C <配置> --output-on-failure --no-tests=error`。Release 82/82，Debug 首轮 79/82。编辑器文本焦点与窗口激活在其他原生测试结束后复跑通过。没有调整焦点断言。
+- Debug 的 screen_capture_tests 单独重试仍在 1.8 秒内报 10 秒超时。等待函数已观察到正确位置，退出循环后却再次执行带采集副作用的谓词。去掉第二次请求，保留实际光标移动、恢复和逐帧位置检查。三个配置重建该目标后分别以 `ctest --test-dir <构建目录> -C <配置> -R "^screen_capture_tests$" --repeat until-fail:3 --output-on-failure` 连续通过 3 次。没有将分项复跑记成 Debug 首轮全过。
+
+### 独立桌面编辑对照
+
+在上述 win 目录的 a 子目录用临时 Git 索引检出 2f0b7d2，补入同一份 tests/qt/performance、tests/qt/scroll_page.h 和 build/cmake/tests.cmake。统一未改动的 Rust 输入行尾，使之与本机静态库回执一致。A 使用 abuild 目录，B 使用生产预设目录，同为 RelWithDebInfo 的 desktop_performance 目标，分别为 0.0.1 和 0.0.2。两端均使用相同的 Qt、视频和 Rust 库。探针 SHA-256 分别为 `1a2cd5ea7ac5fa3037f88d785ed2139c2fb4272d986b29cf1002075dd9bddee9` 与 `65888a1be2fd8c0fbe5dce34e6c6a059fef0f62a66839fb663b8b9eda7ce1fc1`。
+
+用 x64 开发命令行将 [隔离启动器](../source/windows_editor.cpp) 编译到临时目录（`cl /std:c++20 /EHsc windows_editor.cpp user32.lib`，文件路径按实际目录补全），在仓库根目录依次运行启动器的 aa 和 ab 参数。独立桌面仍共享窗口站剪贴板，故只运行另存路径。每批 10 对，固定种子 2026122401 和 2026122402，AB 和 BA 各 5 对。对每次 4K 输入核对 120 次悬停、20 次调整、撤销重做、导出、解码尺寸和像素。运行 `python -B tests/qt/performance/compare.py <win目录>/aa.jsonl` 和同目录的 ab.jsonl 可复算。只将结果用于筛查编辑路径。
+
+### 重叠回退、修正和复测
+
+首次 A/B 三项整轮中位等待 26.590 → 35.210 秒，10 对全部变慢。重叠图形撤销和重做中位数分别由 4.866 / 4.747 秒增至 8.957 / 8.995 秒。虽然失效区域像素数下降，但共同角点使多数轮廓都需要按碎片裁剪。小文档和稀疏场景没有这种撤销回退。输出另有约 5 秒的间歇停顿，保留原值。
+
+新增 [重叠回归](../../../../../tests/qt/editor_component_tests.cpp)，在 80 个共享角点的矩形上先撤销孤立图形，再撤销密集轮廓。原候选未通过密集轮廓的整幅断言。按 [局部刷新策略](../../../../../docs/performance.md#编辑器局部刷新) 扩大损伤区域后通过，验证了撤销确实改变画面，重做逐字节还原。切换到无工具状态以免手柄影响前后像素。未调整命中、帧率或导出规则。
+
+独立启动器参数 fixed 使用新种子 2026122403，对同一个 A 和修正后的探针（SHA-256 为 f378fa00c62cfc3f5d1beb261821769c93e808837ef739a1e7b0a24f37349f44）重新配对。三个文件分别有 61 行，共 180 次场景执行，协议 3 逐对回读通过。以下是修正后 10 对的秒数。p95 按最近秩等于最大值。区间为驱动按独立配对假设重采样 10000 次的中位数比中央 95% 区间。
+
+| 路径 | A 最小 / 中位 / 最大 | 修正后最小 / 中位 / 最大 | A/B 区间 |
+| --- | --- | --- | --- |
+| 10 个图形 | 1.052 / 2.596 / 4.253 | 0.401 / 2.249 / 6.192 | 0.260–9.832 |
+| 1000 个稀疏图形 | 2.139 / 2.337 / 3.334 | 0.464 / 0.496 / 4.001 | 4.277–5.322 |
+| 1000 个重叠图形 | 14.191 / 18.816 / 23.293 | 11.385 / 15.479 / 19.056 | 0.898–1.667 |
+| 编辑三项整轮 | 20.606 / 23.730 / 26.801 | 16.051 / 18.726 / 24.090 | 1.190–1.447 |
+
+重叠撤销和重做分别为 4.528 → 4.640 秒、4.581 → 4.552 秒，悬停 5.548 → 2.207 秒。未复现首次整轮回退。整轮单侧下界 1.194，同版校准中央区间 0.903–1.113。小文档和稀疏场景尾部仍有输出波动，不能排除 5% 以上退化。10 对不能证明资源或长尾合格。主机没有执行跨平台全套、录制与剪贴板的独立隔离验收。
+
+逐对整轮 A/B（秒，保留采样次序，未经裁剪），原始记录为上述 win 目录的同名 JSONL。
+
+- aa　29.576/28.039 24.259/26.646 28.249/23.733 25.056/28.192 28.320/24.675 31.298/29.495 28.324/31.387 46.351/71.369 25.400/26.098 25.307/25.660
+- ab　22.667/34.788 27.257/39.322 24.759/36.158 27.086/39.295 23.950/35.632 28.822/32.076 26.629/32.540 27.355/38.294 22.872/33.986 26.551/32.179
+- fixed　26.801/24.090 25.257/17.281 25.235/17.200 23.296/17.609 23.472/16.051 20.606/17.941 25.015/19.974 23.638/19.900 23.822/19.842 22.719/19.511
+
+最终密集区域修正后重建三个配置，按受影响范围复跑，Qt Debug / Release 各 7/7，生产 11/11（本机 *-final-test.log）。额外设置 QT_SCALE_FACTOR，运行 ctest --preset qt-application-windows -R qt_editor_components。125% 时半径从 25 增至约 31.000006，逐步打印证实每次逻辑值换算有浮点舍入，改为逐次 qFuzzyCompare。275% 和 300% 测试的嵌套、马赛克和椭圆起点避开缩放后的徽章与命中区，逐层检查图形数。仅变更测试后 100% 到 300% 每 25% 一档均通过，300% 连续三次。未替代实机跨屏验证。

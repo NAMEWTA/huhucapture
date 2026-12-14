@@ -228,7 +228,26 @@ QRegion EditorCanvas::previewRegion(const EditorShape& shape, EditorShape::Previ
 {
     if (!localPreview_) return rect();
     try {
-        return shape.previewRegion(rect(), sourceToViewScale(), devicePixelRatioF(), part);
+        const auto view = rect();
+        const auto scale = sourceToViewScale();
+        const auto dpi = devicePixelRatioF();
+        const auto damage = shape.previewRegion(view, scale, dpi, part);
+        const auto items = document_->activeItems();
+        // Clipping hundreds of overlapping outlines against each separate
+        // strip or handle can cost more than painting the whole canvas.
+        // Only widen damage. Stop counting once a majority is decided.
+        if (damage.rectCount() > 1 && items.size() >= 64) {
+            auto hitsNeeded = items.size() / 2 + 1;
+            auto missesNeeded = items.size() - hitsNeeded + 1;
+            for (const auto& item : items) {
+                if (item->intersectsPreview(damage, view, scale, dpi)) {
+                    if (--hitsNeeded == 0) return view;
+                } else if (--missesNeeded == 0) {
+                    break;
+                }
+            }
+        }
+        return damage;
     } catch (const std::bad_alloc&) {
         return rect();
     }
