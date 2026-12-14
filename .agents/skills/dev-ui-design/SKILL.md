@@ -21,6 +21,6 @@ description: 从现有页面、CSS、token 与组件提取项目设计规范，�
 
 提取和审计可在报告处结束。范围明确的小修用当前项目工具走完，独立安装即可使用。若当前 Change 需要完整新体验确认，由原负责人安排 `dev-prototype`，携带设计产物。已有确认覆盖的体验逐项引用页面、状态、内容版本及源码定位，决定变更时更新受影响的确认。
 
-跨阶段交付沿用同一问题清单。需要正式实现、真实入口取证和独立审查时，分别由 `dev-build`、`dev-verify`、`dev-review` 承接，`dev-workflow` 协调。明确授权合并或发布时由 `dev-pr` 核对合并版本和 CI，`dev-deploy` 核实目标环境、版本、入口与恢复结果。报告逐项说明修复、验证、审查、合并及部署的实际状态。
+跨阶段交付沿用同一问题清单。需要正式实现、真实入口取证和独立审查时，分别由 `dev-build`、`dev-verify`、`dev-review` 承接，`dev-workflow` 协调。明确授权合并时由 `dev-pr` 核对合并版本和 CI。明确授权环境部署时由 `ops-deploy` 核实目标环境、版本、入口与恢复结果。报告逐项说明修复、验证、审查、合并及部署的实际状态。
 
-项目 CSS/theme 控制实际值，正式规范沿用项目文档位置。本次决定可补入当前 Change 的 design.md 或等价记录，task 验收写同名 evidences Markdown。运行截图、录像与 trace 存项目根 temp/dev/ 下对应 Change 的目录，确认原型与长期回归基线按其正式用途保存。
+项目 CSS/theme 控制实际值，正式规范沿用项目文档位置。本次决定可补入当前 Change 的 design.md 或等价记录，task 验收写同名 evidences Markdown。运行截图、录像与 trace 存项目根 temp/skills-hub/dev/ 下对应 Change 的目录，确认原型与长期回归基线按其正式用途保存。

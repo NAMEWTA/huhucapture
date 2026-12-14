@@ -121,4 +121,4 @@ Both native jobs must exercise production Qt About with their actual package
 pairs. Published versions are immutable in the regular release process. See
 [docs/building.md](docs/building.md) for admission and recovery.
 When a formal candidate download fails locally or copy performance needs
-measurement, consult the [project knowledge index](.agents/dev/notes/index.md).
+measurement, consult the [project knowledge index](.agents/skills-hub/dev/notes/index.md).

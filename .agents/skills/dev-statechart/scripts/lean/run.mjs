@@ -120,7 +120,7 @@ function copyLakeProject(root, scratch) {
         recursive: true, dereference: true, preserveTimestamps: true,
         filter(file) {
           const rel = path.relative(source, file).split(path.sep).join("/");
-          return ![".git", "temp/dev", "temp/system"].includes(rel);
+          return ![".git", "temp/skills-hub"].includes(rel);
         },
       });
       copied.push(source);

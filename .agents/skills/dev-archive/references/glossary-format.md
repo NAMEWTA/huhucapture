@@ -32,18 +32,18 @@
 
 ## 单上下文与多上下文仓库
 
-**单上下文，大多数仓库：** 新增术语统一保存在 `.agents/dev/notes/glossary.md`；已有词汇表先按真实位置核对并引用，避免重复。
+**单上下文，大多数仓库：** 新增术语统一保存在 `.agents/skills-hub/dev/notes/glossary.md`；已有词汇表先按真实位置核对并引用，避免重复。
 
-**多上下文：** 在 `.agents/dev/notes/index.md` 列出上下文、真实位置及相互关系，引用已有的领域导航：
+**多上下文：** 在 `.agents/skills-hub/dev/notes/index.md` 列出上下文、真实位置及相互关系，引用已有的领域导航：
 
 ```md
 # 词汇表映射
 
 ## 上下文
 
-- [订购](./src/ordering/GLOSSARY.md)：接收和跟踪客户订单
-- [计费](./src/billing/GLOSSARY.md)：生成发票和处理付款
-- [履约](./src/fulfillment/GLOSSARY.md)：管理仓库拣货与发运
+- [订购](../../../../src/ordering/GLOSSARY.md)：接收和跟踪客户订单
+- [计费](../../../../src/billing/GLOSSARY.md)：生成发票和处理付款
+- [履约](../../../../src/fulfillment/GLOSSARY.md)：管理仓库拣货与发运
 
 ## 关系
 
@@ -56,6 +56,6 @@
 
 - 如果存在领域导航，阅读它寻找上下文。
 - 如果只有一份现有术语表，采用单上下文。
-- 如果都不存在，在首个术语确定时才创建 `.agents/dev/notes/glossary.md`。
+- 如果都不存在，在首个术语确定时才创建 `.agents/skills-hub/dev/notes/glossary.md`。
 
 存在多个上下文时，推断当前主题属于哪个上下文；无法确定时询问。

@@ -67,4 +67,4 @@ description: 审计和精简 AGENTS.md、规则与技能指令，判断哪些可
 
 ## 交付
 
-说明适用原则、保护对象、实际改动或发现、验证证据，以及未解决约束。不输出与本次任务无关的完整清单。新增项目资料统一以 `.agents/dev/` 为根：当次记录放 `.agents/dev/changes/<日期-主题>/`，长期理由放 `.agents/dev/notes/`。不把目标项目事实写入技能安装目录。
+说明适用原则、保护对象、实际改动或发现、验证证据，以及未解决约束。不输出与本次任务无关的完整清单。新增项目资料统一以 `.agents/skills-hub/dev/` 为根：当次记录放 `.agents/skills-hub/dev/changes/<日期-主题>/`，长期理由放 `.agents/skills-hub/dev/notes/`。不把目标项目事实写入技能安装目录。

@@ -11,36 +11,42 @@
 
 ## 文件结构
 
-先按真实位置查阅已有词汇表与决定。新增资料统一使用 `.agents/dev/notes/glossary.md` 和 `.agents/dev/notes/decisions/`，通过必要引用连接既有记录。以下树形结构说明单一上下文的职责关系：
+先按真实位置查阅已有词汇表与决定。新增资料统一使用 `.agents/skills-hub/dev/notes/glossary.md` 和 `.agents/skills-hub/dev/notes/decisions/`，通过必要引用连接既有记录。以下树形结构说明单一上下文的职责关系：
 
 ```text
 /
-├── .agents/dev/notes/
+├── .agents/skills-hub/dev/notes/
+│   ├── AGENTS.md
 │   ├── glossary.md
 │   └── decisions/
+│       ├── AGENTS.md
 │       ├── 0001-event-sourced-orders.md
 │       └── 0002-postgres-for-write-model.md
 └── src/
 ```
 
-如果项目已有 `glossary-map.md` 或等效领域索引，说明仓库有多个上下文。映射文件指出各上下文所在位置；没有则按需要在 `.agents/dev/notes/` 创建，不为目录格式迁移现有文件：
+多个上下文沿用已有的 `glossary-map.md` 或等效映射。首次建立跨类导航时使用 `.agents/skills-hub/dev/notes/index.md`，指向各上下文并标明关系。每层已有知识的目录用 `AGENTS.md` 指向下一层。
 
 ```text
 /
-├── .agents/dev/notes/
-│   ├── glossary-map.md
+├── .agents/skills-hub/dev/notes/
+│   ├── AGENTS.md
+│   ├── index.md
 │   ├── decisions/                    ← 跨领域决定
 │   └── context/
+│       ├── AGENTS.md
 │       ├── ordering/
+│       │   ├── AGENTS.md
 │       │   ├── glossary.md
 │       │   └── decisions/            ← 订购领域决定
 │       └── billing/
+│           ├── AGENTS.md
 │           ├── glossary.md
 │           └── decisions/
 └── src/
 ```
 
-延迟创建文件：只有有内容可写时才创建。如果还没有 `glossary.md`，在第一个术语确定时于 `.agents/dev/notes/glossary.md` 创建；如果没有 `.agents/dev/notes/decisions/`，在需要第一份 ADR 时创建。
+图中各 `decisions/` 内也有本层 `AGENTS.md`。首次写入和后续变更同步维护父级指针。只有有内容可写时才创建。如果还没有 `glossary.md`，在第一个术语确定时于 `.agents/skills-hub/dev/notes/glossary.md` 创建；如果没有 `.agents/skills-hub/dev/notes/decisions/`，在需要第一份 ADR 时创建。
 
 ## 会话期间
 
@@ -78,4 +84,4 @@
 
 术语定义旁保留用户说法到规范概念的别名映射，以及适用领域。代码定位另放现状证据，用相对路径和符号定位；归档时读取最新代码复核，不把历史文件位置当作永恒事实。
 
-未同时满足正式 ADR 的三项条件，但仍有长期价值的背景和约束，统一保存到 `.agents/dev/notes/context/`，按真实位置引用已有背景；错误与恢复方法进 `errors/`，术语进 `glossary.md`。不因未达到 ADR 门槛删除有效知识，也不强制迁移项目已有记录。
+未达到正式 ADR 条件时，长期背景和约束形成的理由保存到 `.agents/skills-hub/dev/notes/context/`。当前机制与约束的执行位置由 `subsystems/` 的对应正文说明，已有背景按实际位置引用。错误与恢复方法进 `errors/`，术语进 `glossary.md`。不因未达到 ADR 门槛删除有效知识，也不强制迁移项目已有记录。

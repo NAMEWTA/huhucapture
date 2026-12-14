@@ -55,9 +55,9 @@ flowchart TD
 
 ## 回来后的审计
 
-`dev-workflow`（决策证据方法） 记录时间、阶段、决定、理由、证据指针和结果。新增记录统一用 Markdown 写入 `.agents/dev/changes/<日期-主题>/decisions.md`。确有表格处理需要才使用随包的可选 TSV，不强制日志格式。
+`dev-workflow`（决策证据方法） 记录时间、阶段、决定、理由、证据指针和结果。新增记录统一用 Markdown 写入 `.agents/skills-hub/dev/changes/<日期-主题>/decisions.md`。确有表格处理需要才使用随包的可选 TSV，不强制日志格式。
 
-持久决定留在 Change，验收更新 `evidences/` 内与原 task 同名的 `.md`。原始 TSV、日志和媒体留项目根 `temp/dev/`，即使大任务也不提交原件。公开报告不带秘密或无关个人信息。
+持久决定留在 Change，验收更新 `evidences/` 内与原 task 同名的 `.md`。原始 TSV、日志和媒体留项目根 `temp/skills-hub/dev/`，即使大任务也不提交原件。公开报告不带秘密或无关个人信息。
 
 用户回来后可以这样要求：
 

@@ -17,9 +17,11 @@ description: 从设计描述辨析专业术语、真实案例和类比的适用�
 
 ## 先找到真实对象
 
-确认当前项目、目标模块或用户动作和想解决的问题。已有上下文足够就直接读；只有目标无法唯一定位时才补问。先读项目 `AGENTS.md` 和有关入口，按关键词检索 `.agents/dev/notes/index.md`、`glossary.md` 及少量相关笔记，再检查实际代码。
+从 `.agents/skills-hub/AGENTS.md` 或最近适用的索引进入 dev 领域，沿 `notes/AGENTS.md` 按需读取学习或子系统分类的 `AGENTS.md`，用命中的正文核对实际代码。导读围绕用例解释，现行契约引用 `.agents/skills-hub/dev/notes/subsystems/` 中的对应正文。保存长期导读时同步维护本层索引和受影响的上级指针，具体方法用 `dev-archive` 的知识维护分支。
 
-新增资料统一以 `.agents/dev/` 为根；已有资料按真实位置查阅引用，不擅自搬迁。永久资料在 `.agents/dev/notes/`，当次开发资料在 `.agents/dev/changes/<YYYY-MM-DD-slug>/`，历史资料在 `.agents/dev/archive/`。默认不整库阅读，不在安装目录 `.agents/skills/` 写学习结果。
+确认当前项目、目标模块或用户动作和想解决的问题。已有上下文足够就直接读；只有目标无法唯一定位时才补问。按上述入口查找。只有跨类检索或术语不清时再查 `.agents/skills-hub/dev/notes/index.md`、`glossary.md` 及相关笔记。
+
+新增资料统一以 `.agents/skills-hub/dev/` 为根；已有资料按真实位置查阅引用，不擅自搬迁。永久资料在 `.agents/skills-hub/dev/notes/`，当次开发资料在 `.agents/skills-hub/dev/changes/<YYYY-MM-DD-slug>/`，历史资料在 `.agents/skills-hub/dev/archive/`。默认不整库阅读，不在安装目录 `.agents/skills/` 写学习结果。
 
 ## 追踪与讲解
 
@@ -27,7 +29,7 @@ description: 从设计描述辨析专业术语、真实案例和类比的适用�
 2. **读所有权与分支。** 谁拥有数据和生命周期？同步、异步、跨进程或外部服务在哪里交接？正常、失败、取消、重试、恢复各由谁处理？按目标选择必要分支，使用 [源码阅读提纲](references/reading-code.md)。
 3. **用证据校正理解。** 笔记和 README 帮助定位，当前源码与配置说明实际行为，测试只说明其覆盖场景。可以运行已有的轻量复现或检查；没有运行就明确写“源码分析”。注明代码修订/工作区状态，区分事实、设计理由、推断和未知。
 4. **给出可接手的解释。** 先用几句话说明用途和全局关系，再沿业务路径解释数据如何流动。用表格对应“用户动作 → 代码入口/符号 → 状态或结果”；关系有分支时用短 Mermaid 图，不为了形式画图。给出修改某项行为时应从哪里进入、哪些约束会受影响、什么验证能提供证据。
-5. **只沉淀有用的理解。** 仅要求解释时直接回答，不新建文件。任务包括编写导读或用户要求保存时，使用 [模块导读模板](assets/module-map.md)，保存到 `.agents/dev/notes/learning/<topic>.md`，或当次 change 的 `learning.md`。已有同主题导读就核实后更新，不为每轮问答复制一份永久文档。
+5. **只沉淀有用的理解。** 仅要求解释时直接回答，不新建文件。任务包括编写导读或用户要求保存时，使用 [模块导读模板](assets/module-map.md)，保存到 `.agents/skills-hub/dev/notes/learning/<topic>.md`，或当次 change 的 `learning.md`。已有同主题导读就核实后更新，不为每轮问答复制一份永久文档。
 
 ## 记录的边界
 

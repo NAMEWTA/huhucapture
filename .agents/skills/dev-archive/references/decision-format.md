@@ -1,6 +1,6 @@
 # ADR 格式
 
-已有 ADR 按真实位置引用并保留命名；新增 ADR 统一放在 `.agents/dev/notes/decisions/<YYYY-MM-DD-topic>.md`，无需中央编号。
+已有 ADR 按真实位置引用并保留命名；新增 ADR 统一放在 `.agents/skills-hub/dev/notes/decisions/<YYYY-MM-DD-topic>.md`，无需中央编号。
 
 仅在需要第一份 ADR 时创建决策目录。
 

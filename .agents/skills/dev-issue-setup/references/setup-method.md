@@ -64,16 +64,16 @@
 - [配置模板](../assets/configuration.yaml)
 - `dev-issue-fix`（功能映射模板）
 
-在技能安装包之外创建用户拥有的副本。它们是项目配置，不是包文件。新增配置统一放在 `.agents/dev/project/issue-automation/`；已有配置按真实位置查阅引用，不擅自移动或覆盖。具体文件如下：
+在技能安装包之外创建用户拥有的副本。它们是项目配置，不是包文件。新增配置统一放在 `.agents/skills-hub/dev/project/issue-automation/`；已有配置按真实位置查阅引用，不擅自移动或覆盖。具体文件如下：
 
-- 项目配置：`.agents/dev/project/issue-automation/configuration.yaml`
-- 项目功能图：`.agents/dev/project/issue-automation/feature-map.md`
-- 项目分流图：`.agents/dev/project/issue-automation/routing.md`
-- 需要本地恢复记录的持续来源：`.agents/dev/project/issue-automation/monitor.md`；优先沿用平台原有检查点，不重复维护状态。
+- 项目配置：`.agents/skills-hub/dev/project/issue-automation/configuration.yaml`
+- 项目功能图：`.agents/skills-hub/dev/project/issue-automation/feature-map.md`
+- 项目分流图：`.agents/skills-hub/dev/project/issue-automation/routing.md`
+- 需要本地恢复记录的持续来源：`.agents/skills-hub/dev/project/issue-automation/monitor.md`；优先沿用平台原有检查点，不重复维护状态。
 - 仅在实际运行环境能读取时使用的个人配置：`~/.config/issue-automation/configuration.yaml`
 - 同样条件下的个人功能图：`~/.config/issue-automation/feature-map.md`
 
-以上目录保存可复用配置与运行检查点。每次取得的报告、评论和方案附件按[来源留存方法](source-adapter.md#把来源保存到所属-change)进入所属或新建 Change 的 `source/`，不用配置目录或 `temp/dev/` 代替。本次方案和测试结论随 Change 跟踪，运行器的临时捕获仍按运行目录管理。
+以上目录保存可复用配置与运行检查点。每次取得的报告、评论和方案附件按[来源留存方法](source-adapter.md#把来源保存到所属-change)进入所属或新建 Change 的 `source/`，不用配置目录或 `temp/skills-hub/dev/` 代替。本次方案和测试结论随 Change 跟踪，运行器的临时捕获仍按运行目录管理。
 
 选择 UI 复现时，为可能处理的每个面向用户功能填写一个功能图章节。保持用户视角，不把实现细节或当前代码路径固定到图中。只配置分诊或收集汇总时无需先填写功能图。
 

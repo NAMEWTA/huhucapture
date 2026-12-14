@@ -20,7 +20,7 @@ const USAGE = `用法：statechart SPEC.tla [--config FILE] [--view FILE] --out 
                  Lean 视图可导出 title、lemma、group、branch、caseLabel。
   --tactics      在 Lean 证明树中显示原始 tactic。定理名支持完整名或唯一点分后缀。
   --out DIR      写入 report.md、chart.mmd、tlc.out，以及每个违规时序属性和
-                 图中未显示的违规规则的 tlc-RULE.out。指定目标项目 temp/dev/ 下的新目录或空目录。
+                 图中未显示的违规规则的 tlc-RULE.out。指定目标项目 temp/skills-hub/dev/ 下的新目录或空目录。
 退出码对应原样配置的 TLC 结果：全部规则成立为 0，规则被违反为 1，TLC 错误、
 信号终止检查或命令无法运行为 2。SIGINT 和 SIGTERM 分别返回 130 和 143。
 Lean 实跑写出 facts.json、report.md、lemmas.mmd，有 tactic 轨迹时还会写出 proof.mmd。

@@ -10,7 +10,7 @@
 
 对照用户已明确的行为和现有契约核对这些接缝；只有选择会改变实际需求且无法自行查明时才询问，不为普通验证入口再设审批。
 
-3. 按下方模板创建或更新 `.agents/dev/changes/<YYYY-MM-DD-slug>/spec.md`。已获发布授权时由 `dev-issue` 同步至跟踪器，注明权威位置及版本并复用已有标签。
+3. 按下方模板创建或更新 `.agents/skills-hub/dev/changes/<YYYY-MM-DD-slug>/spec.md`。已获发布授权时由 `dev-issue` 同步至跟踪器，注明权威位置及版本并复用已有标签。
 
 ## 规格落盘与迁移
 

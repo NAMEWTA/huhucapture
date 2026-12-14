@@ -20,7 +20,7 @@ TLC 1.7.4 对应 JAR 的 SHA-256 为 `936a262061c914694dfd669a543be24573c45d5aa0
 
 ## 命令
 
-`SKILL_DIR` 指本技能 `SKILL.md` 所在目录。把 `RUN_DIR` 设为目标项目根 `temp/dev/` 下的本次绝对路径，不能按输入文件位置推导。下方模型与工具路径换成实际值。
+`SKILL_DIR` 指本技能 `SKILL.md` 所在目录。把 `RUN_DIR` 设为目标项目根 `temp/skills-hub/dev/` 下的本次绝对路径，不能按输入文件位置推导。下方模型与工具路径换成实际值。
 
 ```sh
 export TLA2TOOLS=/absolute/tools/tla2tools.jar
