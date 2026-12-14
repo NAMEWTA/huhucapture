@@ -67,6 +67,37 @@ class SourceBundleTests(unittest.TestCase):
     def tearDown(self):
         self.temporary.cleanup()
 
+    def test_relative_directory_link_survives_collection_and_archive(self):
+        source = self.root / "linked"
+        write(source / ".agents/skills/example/SKILL.md", "fixture")
+        link = source / ".claude/skills/example"
+        link.parent.mkdir(parents=True)
+        target = "../../.agents/skills/example"
+        try:
+            bundle.source_link(link, target)
+        except OSError as error:
+            if getattr(error, "winerror", None) != 1314:
+                raise
+            self.skipTest("This Windows account cannot create symbolic links")
+        self.assertTrue(link.is_dir())
+        self.assertEqual(bundle.read_source_link(link), target)
+        files = bundle.inventory(source)
+        self.assertEqual(files[1]["target"], target)
+        retained = self.root / "retained"
+        bundle.copy_verified_tree(source, retained, files)
+        bundle.make_archive(retained, self.root / "linked.tar.gz", 1)
+
+    @unittest.skipUnless(os.name == "nt", "Windows native link representation")
+    def test_windows_directory_link_uses_native_separators(self):
+        (self.root / "target").mkdir()
+        (self.root / "links").mkdir()
+        path = self.root / "links/link"
+        with mock.patch.object(os, "symlink") as create:
+            bundle.source_link(path, "../target")
+        create.assert_called_once_with(r"..\target", path, target_is_directory=True)
+        with mock.patch.object(os, "readlink", return_value=r"..\target"):
+            self.assertEqual(bundle.read_source_link(path), "../target")
+
     @unittest.skipIf(os.name == "nt", "Actual dpkg-source replay runs on Linux")
     def test_actual_debian_source_replays_packaging_patches_and_rejects_changed_archives(self):
         self.assertIsNotNone(shutil.which("dpkg-source"), "The Debian source contract requires real dpkg-source")

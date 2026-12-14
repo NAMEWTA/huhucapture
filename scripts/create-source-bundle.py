@@ -110,6 +110,21 @@ def checked_link(path, target):
     return target
 
 
+def source_link(path, target):
+    # Git and tar use POSIX separators. Windows stores the literal substitute
+    # name in the reparse point and distinguishes directory and file links.
+    if os.name == "nt":
+        target = target.replace("/", "\\")
+        os.symlink(target, path, target_is_directory=(path.parent / target).is_dir())
+    else:
+        os.symlink(target, path)
+
+
+def read_source_link(path):
+    target = os.readlink(path)
+    return target.replace("\\", "/") if os.name == "nt" else target
+
+
 def ensure_parents(root, path):
     for parent in path.relative_to(root).parents:
         require(not (root / parent).is_symlink(), f"Source entry traverses a symlink: {path}")
@@ -155,7 +170,7 @@ def inventory(root, *, path_profile=None):
             check_unique_path(key, names, reviewed)
             info = path.lstat()
             if stat.S_ISLNK(info.st_mode):
-                target = checked_link(key, os.readlink(path))
+                target = checked_link(key, read_source_link(path))
                 data = target.encode("utf-8")
                 item = {"path": key, "type": "symlink", "target": target,
                         "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "mode": 0o777}
@@ -272,7 +287,7 @@ def export_git_objects(directory, commit, destination):
                 require(size <= 4096, "Oversized Git source link")
                 data = process.stdout.read(size)
                 value.update(data)
-                os.symlink(checked_link(name, data.decode("utf-8")), path)
+                source_link(path, checked_link(name, data.decode("utf-8")))
             else:
                 with path.open("xb") as output:
                     remaining = size
@@ -319,7 +334,7 @@ def compare_checkout(directory, expected, commit):
         require(path.is_symlink() if item["type"] == "symlink" else path.is_file() and not path.is_symlink(),
                 f"Checkout source is missing or has a different type: {item['path']}")
         if item["type"] == "symlink":
-            require(os.readlink(path) == item["target"], f"Checkout link changed: {item['path']}")
+            require(read_source_link(path) == item["target"], f"Checkout link changed: {item['path']}")
         else:
             require(path.stat().st_size == item["size"] and digest(path) == item["sha256"],
                     f"Checkout contains an unrecorded source change: {item['path']}")
@@ -420,7 +435,7 @@ def extract_tar(archive, destination, prefix="", *, path_profile=None):
                 path.mkdir(exist_ok=True)
                 directories.append((path, archive_mtime_ns(member)))
             elif member.issym():
-                os.symlink(checked_link(name, member.linkname), path)
+                source_link(path, checked_link(name, member.linkname))
             else:
                 require(member.isfile(), f"Source archive has a hardlink or special entry: {name}")
                 total += member.size
@@ -448,7 +463,7 @@ def copy_verified_tree(source, destination, expected, *, path_profile=None):
         path = destination / item["path"]
         ensure_parents(destination, path)
         if item["type"] == "symlink":
-            os.symlink(item["target"], path)
+            source_link(path, checked_link(item["path"], item["target"]))
         else:
             shutil.copyfile(source / item["path"], path)
             path.chmod(item["mode"])
