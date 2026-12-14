@@ -191,5 +191,5 @@ UI 保留 `Cancelled` 和 `DurabilityUnknown` 的不同语义，不把取消显�
 Windows 正式候选另用 [便携更新验收](../scripts/test-windows-portable-update.py) 从隔离的同源 v0.0.0 测试包，通过实际「设置 → 关于 → 更新并重启」应用该候选的正式 ZIP。测试核对原路径、显式配置范围、清单内实际文件哈希、配置与未知文件，覆盖缺失工作区锁、锁定文件、目录重解析点和部分替换被中断后的恢复。低版本构建只用于测试，通过 loopback 提供清单，随正式包交付的应用不暴露测试源。
 
 `--metadata-only` 只覆盖解析、临时部署目录与错误元数据时的线程关闭。
-`update_presentation_tests.cpp` 在真实设置窗口中读取六种语言，检查四种安装说明、
+`update_presentation_tests.cpp` 在真实设置窗口中读取简体中文和英语，检查四种安装说明、
 已发布后失败、取消和未知形态，并记录实际渲染。完整下载和安装以候选自身的证据为准。

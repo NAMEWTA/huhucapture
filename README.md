@@ -121,7 +121,7 @@ Windows 使用原生采集。Linux X11 直接从桌面采集；Wayland 通过桌
 | 项目 | Windows | Linux |
 | --- | --- | --- |
 | 默认配置 | `%APPDATA%\huhucapture\config.json`；EXE 旁已有 `config.json` 时优先使用它。空文件也可启用旧式便携配置。 | Qt 用户配置目录中的 `huhucapture/config.json`；不写入 AppImage 的只读挂载目录。 |
-| 外部语言 | 先查 EXE 旁的 `Lang`；该目录不存在才回退到 `%APPDATA%\huhucapture\Lang`，不会合并。 | 支持从 Qt 用户数据目录下的 `Lang` 读取外部语言。 |
+| 界面语言 | 简体中文、英语 | 简体中文、英语 |
 
 两端都可以用 `--portable-dir=<绝对可写目录>` 指定配置所在目录，例如 `.\huhucapture.exe '--portable-dir=D:\HuhuCaptureData'`。这不会把媒体历史从系统文档目录一并移走。语言加载、文件命名和英语回退见[语言文件说明](docs/languages.md)。
 

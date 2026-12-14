@@ -207,9 +207,8 @@ def verify_runtime(prefix, version, control, environment):
               'plugins/wayland-shell-integration/libxdg-shell.so', 'bin/lrelease', 'bin/lconvert', 'bin/qmake6']
     files = [native_file(prefix, name) for name in names]
     qms = sorted((prefix / 'translations').glob('*.qm'))
-    bundle.require(qms and all((prefix / 'translations' / ('qtbase_' + language + '.qm')).is_file()
-                             for language in ('zh_CN', 'zh_TW', 'ja', 'ru')),
-                   'New Qt translations are missing the product languages')
+    bundle.require((prefix / 'translations' / 'qtbase_zh_CN.qm').is_file(),
+                   'Missing Simplified Chinese Qt translations')
     core = prefix / 'lib' / ('libQt6Core.so.' + version)
     dynamic, _ = control.run(['readelf', '-d', str(core)], cwd=prefix, env=environment, capture=True)
     needed = re.findall(r'\(NEEDED\).*?\[([^\]]+)\]', dynamic)

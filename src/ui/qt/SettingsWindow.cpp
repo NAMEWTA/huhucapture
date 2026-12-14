@@ -20,7 +20,6 @@
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QStackedWidget>
-#include <QStandardItemModel>
 #include <QStyledItemDelegate>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -351,12 +350,7 @@ void SettingsWindow::makeGeneral()
     });
     connect(state_->language, &QComboBox::activated, this, [this](int selected) {
         const auto code = state_->language->itemData(selected).toString();
-        if (code.isEmpty()) {
-            refreshValues();
-            if (state_->snapshot.canOpenLinks) Q_EMIT openLinkRequested(QUrl(brand(Brand::languagesUrl)));
-            return;
-        }
-        if (code == state_->snapshot.languageCode) return;
+        if (code.isEmpty() || code == state_->snapshot.languageCode) return;
         SettingChange change; change.field = SettingField::Language; change.languageCode = code;
         if (!requestChange(change)) refreshValues();
     });
@@ -461,14 +455,10 @@ void SettingsWindow::refreshValues()
     for (const auto& item : snapshot.languages) {
         if (item.code.isEmpty() || item.name.isEmpty() || added.contains(item.code)) continue;
         state_->language->addItem(item.name, item.code); added.push_back(item.code);
-        if (!snapshot.canChangeLanguage)
-            if (auto* model = qobject_cast<QStandardItemModel*>(state_->language->model()))
-                if (auto* entry = model->item(state_->language->count() - 1)) entry->setEnabled(false);
     }
     auto selected = state_->language->findData(snapshot.languageCode);
     if (selected < 0) selected = state_->language->findData(snapshot.effectiveLanguageCode);
     state_->language->setProperty("selectedLanguage", selected >= 0 ? state_->language->itemData(selected) : QVariant());
-    if (snapshot.canOpenLinks) { state_->language->insertSeparator(state_->language->count()); state_->language->addItem(translated(u"setting.getMoreLang"), QString()); }
     state_->language->setCurrentIndex(selected);
     state_->language->setToolTip(selected >= 0 ? state_->language->itemText(selected) : QString());
     state_->standardLanguageNote->setText(snapshot.standardDialogLanguageNote);
@@ -503,7 +493,7 @@ void SettingsWindow::updateActions()
 {
     const bool active = !changePending(); const auto& snapshot = state_->snapshot;
     state_->autoStart->setEnabled(active && snapshot.canChangeAutoStart);
-    state_->language->setEnabled(active && (snapshot.canChangeLanguage || snapshot.canOpenLinks) && state_->language->count() > 0);
+    state_->language->setEnabled(active && snapshot.canChangeLanguage && state_->language->count() > 0);
     state_->archive->setEnabled(snapshot.canOpenArchive && !snapshot.archiveDirectory.isEmpty());
     state_->shortcutButton->setEnabled(active && snapshot.shortcutEditing != ShortcutEditing::Unavailable);
     state_->reset->setEnabled(active && snapshot.shortcutEditing == ShortcutEditing::LocalCapture);

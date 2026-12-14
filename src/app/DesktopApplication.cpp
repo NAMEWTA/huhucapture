@@ -905,14 +905,7 @@ bool DesktopApplication::start(Core::StartupRequest request)
     if (request.action == Core::StartupAction::Launch) {
         state_->settings = std::make_unique<Config::SettingsStore>(state_->paths.settingsFile);
         loaded = state_->settings->load(); state_->configurationWritable = loaded.ok();
-#ifdef Q_OS_WIN
-        constexpr auto resourcePolicy = Localization::ResourcePolicy::WindowsDirectoryFallback;
-#else
-        constexpr auto resourcePolicy = Localization::ResourcePolicy::LinuxUserResources;
-#endif
-        state_->language = std::make_unique<Localization::LanguageCatalog>(Localization::LanguagePaths{
-            resourcePolicy, QCoreApplication::applicationDirPath(), state_->paths.dataDirectory});
-        state_->language->setParent(this);
+        state_->language = std::make_unique<Localization::LanguageCatalog>(this);
         const auto language = state_->language->load(state_->settings->value(
             {QStringLiteral("common"), QStringLiteral("language")}, QStringLiteral("zh-CN")).toString());
         if (!language.usable) return false;

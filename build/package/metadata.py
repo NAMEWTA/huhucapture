@@ -199,7 +199,7 @@ def audit_tree(root: Path, kind: str, *, development=False):
     for relative in required:
         require(relative in present, f'Incomplete runtime dependency tree: missing {relative}')
     require(any(path.startswith('plugins/imageformats/') for path in present), 'Qt image-format plugins are missing')
-    require(any(path.startswith('translations/qtbase_') and path.endswith('.qm') for path in present),
+    require('translations/qtbase_zh_CN.qm' in present,
             'Qt base translations are missing from the configured deployment directory')
     license_root = root/('licenses' if platform == 'windows' else 'share/huhucapture/licenses')
     license_files = ['LICENSE', 'NOTICE.md', 'project/gifski/LICENSE',

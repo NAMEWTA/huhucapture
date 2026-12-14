@@ -10,14 +10,6 @@
 
 namespace HuhuCapture::Localization {
 
-enum class ResourcePolicy { WindowsDirectoryFallback, LinuxUserResources };
-
-struct LanguagePaths {
-    ResourcePolicy policy;
-    QString applicationDirectory;
-    QString userDataDirectory;
-};
-
 struct LanguageEntry {
     QString name;
     QString code;
@@ -25,7 +17,7 @@ struct LanguageEntry {
 };
 
 struct LanguageResult {
-    // A broken external translation falls back to embedded English without
+    // An unsupported language falls back to embedded English without
     // changing the user's selected language in persistent settings.
     bool usable{};
     bool fellBack{};
@@ -41,7 +33,7 @@ struct LanguageResult {
 class LanguageCatalog final : public QObject {
     Q_OBJECT
 public:
-    explicit LanguageCatalog(LanguagePaths paths, QObject* parent = nullptr);
+    explicit LanguageCatalog(QObject* parent = nullptr);
     QVector<LanguageEntry> available() const;
     LanguageResult load(const QString& code);
     QString text(QStringView key) const;
@@ -52,8 +44,6 @@ Q_SIGNALS:
     void changed();
 
 private:
-    QVector<LanguageEntry> externalEntries() const;
-    LanguagePaths paths_;
     QJsonObject current_;
     QJsonObject english_;
     QString requested_;

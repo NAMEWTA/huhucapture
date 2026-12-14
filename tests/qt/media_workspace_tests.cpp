@@ -157,13 +157,7 @@ void workspaceJourneys(const QString& root)
     auto archive = std::make_shared<media::MediaArchiveService>(root + QStringLiteral("/workspace-archive"));
     desktop::SystemClipboard clipboard;
     desktop::FileRevealer revealer;
-    HuhuCapture::Localization::LanguageCatalog language({
-#ifdef Q_OS_WIN
-        HuhuCapture::Localization::ResourcePolicy::WindowsDirectoryFallback,
-#else
-        HuhuCapture::Localization::ResourcePolicy::LinuxUserResources,
-#endif
-        root, root});
+    HuhuCapture::Localization::LanguageCatalog language;
     require(language.load(QStringLiteral("zh-CN")).usable, "Load actual shared Chinese resources");
     // The windows retain this translator until the workspace destroys them,
     // including when a failed assertion unwinds before explicit shutdown.

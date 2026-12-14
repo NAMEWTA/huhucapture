@@ -35,7 +35,7 @@ int main()
             require(Core::UpdateManifest::canonicalVersion(version), "Canonical version rejected");
         for (const auto* version : {"v0.0.5", "00.0.5", "0.00.5", "0.0.05", "0.0.5-beta", "0.0.5/../", "-1.0.0"})
             require(!Core::UpdateManifest::canonicalVersion(version), "Noncanonical version accepted");
-        require(Core::updateInventoryPath("portable-zip/Lang/简体中文.zh-CN.json"), "Existing Unicode language path rejected");
+        require(Core::updateInventoryPath("portable-zip/lang/简体中文.zh-CN.json"), "Existing Unicode language path rejected");
         for (const auto* path : {"", "/absolute", "../relative", "a/../b", "a//b", "a/./b", "C:/file", "a\\file", "a/", "a\x01"})
             require(!Core::updateInventoryPath(path), "Unsafe inventory path accepted");
         require(!Core::updateInventoryPath(std::string_view("a\0b", 3)), "Embedded NUL inventory path accepted");

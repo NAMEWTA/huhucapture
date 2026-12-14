@@ -10,7 +10,7 @@ namespace HuhuCapture::Localization {
 
 // The application owns one of these beside its LanguageCatalog. Use only on
 // the application thread. Official Qt catalogs supply standard dialog/button
-// translations; project text continues to use the existing six-language catalog.
+// translations; project text continues to use the embedded LanguageCatalog.
 class QtTranslations final {
 public:
     // Empty selects QLibraryInfo::TranslationsPath, resolved by deployed qt.conf.

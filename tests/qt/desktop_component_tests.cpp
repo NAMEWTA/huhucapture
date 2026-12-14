@@ -68,7 +68,7 @@ QString translated(QStringView key)
         {u"setting.title", u"huhucapture Settings"}, {u"setting.common", u"General"}, {u"setting.shortcut", u"Shortcuts"},
         {u"setting.about", u"About"}, {u"setting.commonDescription", u"Startup, language and local history"},
         {u"setting.autoStart", u"Launch at startup"}, {u"setting.autoStartDescription", u"Run in the tray when you sign in"},
-        {u"setting.language", u"Language"}, {u"setting.getMoreLang", u"Get more languages"},
+        {u"setting.language", u"Language"},
         {u"setting.archiveTitle", u"Capture history"}, {u"setting.archiveDescription", u"Saved and copied captures stay in your history."},
         {u"setting.archiveNaming", u"Named YYYYMMDD-HHMMSS"}, {u"setting.openArchive", u"Open folder"},
         {u"setting.savedImmediately", u"Changes are saved automatically"}, {u"setting.saveFailed", u"The setting could not be saved."},
@@ -221,8 +221,7 @@ UIQ::SettingsSnapshot settingsSnapshot()
     snapshot.canChangeAutoStart = true; snapshot.canChangeLanguage = true; snapshot.canOpenArchive = true; snapshot.canOpenLinks = true;
     snapshot.languageCode = snapshot.effectiveLanguageCode = QStringLiteral("en-US");
     snapshot.languages = {{QStringLiteral("English"), QStringLiteral("en-US"), {}},
-        {QStringLiteral("简体中文"), QStringLiteral("zh-CN"), {}},
-        {QStringLiteral("日本語"), QStringLiteral("ja-JP"), {}}};
+        {QStringLiteral("简体中文"), QStringLiteral("zh-CN"), {}}};
     snapshot.archiveDirectory = QStringLiteral("/home/测试用户/Documents/very-long-directory-name/截图与视频/huhucapture");
     snapshot.captureShortcut = QStringLiteral("F1"); snapshot.shortcutEditing = UIQ::ShortcutEditing::LocalCapture;
     return snapshot;
@@ -259,10 +258,7 @@ void settingsContracts(const QString& directory)
     effective.languageCode = effective.effectiveLanguageCode = QStringLiteral("zh-CN");
     window.completeChange(changes.back().token, UIQ::DesktopResult::Succeeded, effective);
     require(language->currentData().toString() == QStringLiteral("zh-CN"), "language button reflects host-confirmed selection");
-    int links = 0; QObject::connect(&window, &UIQ::SettingsWindow::openLinkRequested, &window, [&](const QUrl& url) { require(url.scheme() == QStringLiteral("https"), "real project HTTPS link"); ++links; });
-    language->showPopup(); settle(); language->view()->setCurrentIndex(language->model()->index(language->count() - 1, 0));
-    key(*language->view(), Qt::Key_Return);
-    require(links == 1 && changes.size() == beforeLanguage + 1 && language->currentData().toString() == QStringLiteral("zh-CN"), "more-languages is an action, never a persisted language code");
+    require(language->count() == 2, "Only the two supported languages appear in settings");
     save(window, directory, QStringLiteral("settings-general.png"));
 
     window.setPage(UIQ::SettingsWindow::Page::Shortcut);

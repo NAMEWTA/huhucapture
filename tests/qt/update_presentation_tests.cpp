@@ -41,7 +41,7 @@ int main(int argc, char** argv)
         const auto retained = QDir(temporary.path()).filePath(QStringLiteral("download 中文.zip"));
         { QFile file(retained); require(file.open(QIODevice::WriteOnly | QIODevice::NewOnly) &&
             file.write("retained view fixture") == 21, "Create an explicitly labelled retained-file UI fixture"); }
-        localization::LanguageCatalog languages({localization::ResourcePolicy::LinuxUserResources, temporary.path(), temporary.path()});
+        localization::LanguageCatalog languages;
         require(languages.load(QStringLiteral("en-US")).usable, "Read actual embedded language resources");
         ui::SettingsWindow window;
         window.setTranslator([&languages](QStringView key) { return languages.text(key); });
@@ -55,7 +55,7 @@ int main(int argc, char** argv)
             [&reveal](const QString& file) { reveal = file; });
         const std::array kinds{updates::PackageKind::WindowsInstaller, updates::PackageKind::WindowsPortableZip,
             updates::PackageKind::LinuxDeb, updates::PackageKind::LinuxAppImage};
-        for (const auto* code : {"en-US", "zh-CN", "zh-TW", "ja-JP", "ru-RU", "id-ID"}) {
+        for (const auto* code : {"en-US", "zh-CN"}) {
             require(languages.load(QString::fromLatin1(code)).usable, "Every product language loads from its existing UTF-16 catalog");
             window.refreshLanguage();
             updates::Snapshot value; value.stage = updates::Stage::Downloaded;
@@ -113,15 +113,15 @@ int main(int argc, char** argv)
         require(child<QLabel>(window, "settingsUpdateStatus")->text() == languages.text(u"update.unavailable") &&
             !child<QPushButton>(window, "settingsDownloadUpdate")->isEnabled() && child<QPushButton>(window, "settingsReleases")->isEnabled(),
             "Unidentified installations offer the actual Release page without an invented package selection");
-        settings.languageCode = QStringLiteral("id-ID"); settings.effectiveLanguageCode = settings.languageCode;
+        settings.languageCode = QStringLiteral("zh-CN"); settings.effectiveLanguageCode = settings.languageCode;
         settings.standardDialogLanguageNote = languages.text(u"setting.qtLanguageFallback");
         window.setSnapshot(settings); window.setPage(ui::SettingsWindow::Page::General); settle();
         require(child<QLabel>(window, "settingsStandardLanguageNote")->isVisible() &&
             child<QLabel>(window, "settingsStandardLanguageNote")->text() == settings.standardDialogLanguageNote,
             "Missing standard dialog catalogs are described in the existing language setting without a blocking startup prompt");
-        if (!pictures.isEmpty()) require(window.grab().save(QDir(pictures).filePath(QStringLiteral("standard-language-fallback-id.png"))),
+        if (!pictures.isEmpty()) require(window.grab().save(QDir(pictures).filePath(QStringLiteral("standard-language-fallback-zh-CN.png"))),
             "Write the actual language fallback layout");
-        std::cout << "Production update presentation: six languages, four package instructions, retained failure path, explicit cancellation, unavailable install and standard-dialog fallback passed. UI fixtures do not certify a downloaded package or OS installer.\n";
+        std::cout << "Production update presentation: two languages, four package instructions, retained failure path, explicit cancellation, unavailable install and standard-dialog fallback passed. UI fixtures do not certify a downloaded package or OS installer.\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "Update presentation validation failed: " << error.what() << '\n'; return 1;

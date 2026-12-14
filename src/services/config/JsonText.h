@@ -6,7 +6,7 @@
 
 namespace HuhuCapture::Config {
 
-// Both legacy config.json and external Lang files were written as UTF-16LE
+// Legacy config.json and bundled language files are encoded as UTF-16LE
 // with a BOM. A decoding failure is an error, never an empty/default document.
 enum class TextError { None, Encoding, Json, RootType, Size, EmptyDocument };
 

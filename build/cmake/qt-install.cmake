@@ -86,7 +86,7 @@ endif()
 # Qt's generic deployment otherwise requires qttools/lconvert and silently
 # skips all translations when that unrelated SDK tool was not installed.
 install(DIRECTORY "${_huhu_qt_prefix}/translations/" DESTINATION translations
-    COMPONENT Runtime FILES_MATCHING PATTERN "*.qm")
+    COMPONENT Runtime FILES_MATCHING PATTERN "qtbase_zh_CN.qm")
 if(HUHUCAPTURE_RUNTIME_LICENSES)
     install(DIRECTORY "${HUHUCAPTURE_RUNTIME_LICENSES}/" DESTINATION "${_huhu_licenses}/runtime" COMPONENT Runtime)
 endif()
@@ -163,7 +163,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endforeach()
 endif()
 if(WIN32)
-    install(DIRECTORY "${PROJECT_SOURCE_DIR}/Lang" DESTINATION . COMPONENT Runtime)
+    install(FILES
+        "${PROJECT_SOURCE_DIR}/lang/简体中文.zh-CN.json"
+        "${PROJECT_SOURCE_DIR}/lang/English.en-US.json"
+        DESTINATION lang COMPONENT Runtime)
     foreach(_huhu_component IN ITEMS avcodec avformat avutil swscale)
         install(FILES "$<TARGET_FILE:huhucapture_ffmpeg_${_huhu_component}>" DESTINATION . COMPONENT Runtime)
     endforeach()

@@ -18,7 +18,7 @@
 | `src/services` | 配置、语言、图像合成与导出、媒体归档、识别和更新；集中保存/复制契约 |
 | `src/platform/windows` | Win32 / COM 资源封装与捕获适配；不管理具体窗口业务 |
 | `src/core` | 仅标准库的像素、几何、编号、历史、命名与版本规则；不依赖 Windows 或全局设置 |
-| `resources`、`Lang` | 编译进 EXE 的资源和外部 UTF-16 语言数据；运行时目录名属于既有契约 |
+| `resources`、`lang` | 应用资源和内嵌的简体中文、英语 UTF-16 语言文件 |
 | `assets/brand` | 手工 SVG 源与派生品牌资源；维护规则只写在 `docs/brand.md` |
 | `build`、`scripts` | 固定依赖、CMake 和本地/CI 共用入口；生成物放入 `artifacts` |
 | `tests` | 纯规则、Qt 组件和平台行为分层验证，测试程序单独构建 |

@@ -88,7 +88,7 @@ sources, patches and licenses. GIF encoding and validation share one Rust static
   Keep updater and package metadata consistent.
 - Follow [docs/brand.md](docs/brand.md) for SVG, PNG, and ICO assets. Brand family
   association does not imply an unimplemented integration with another product.
-- Keep `Lang/*.json` UTF-16 with BOM. Update embedded and external translations
+- Keep `lang/*.json` UTF-16 with BOM. Update embedded and external translations
   together, retaining English fallback and short toolbar labels.
 - Update the lock file for dependency changes. Do not patch restored `.deps` as
   a substitute for a reproducible upgrade. Preserve `LICENSE`, dependency

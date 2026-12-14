@@ -193,7 +193,7 @@ int main(int argc, char** argv)
     try {
         const auto artifacts = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString();
         if (!artifacts.isEmpty()) require(QDir().mkpath(artifacts), "Create owned recording rendering evidence directory");
-        HuhuCapture::Localization::LanguageCatalog language({HuhuCapture::Localization::ResourcePolicy::LinuxUserResources, {}, {}});
+        HuhuCapture::Localization::LanguageCatalog language;
         require(language.load(QStringLiteral("en-US")).usable, "Load actual shared English catalog");
         controlsAndIntent(language, artifacts); capabilitiesAndLanguage(language, artifacts);
         captureSafePlacement(language);

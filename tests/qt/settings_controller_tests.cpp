@@ -434,8 +434,6 @@ void startupContracts(const QString& root, const QString& executable)
     std::cout << "Actual startup entry, child command, unknown-field preservation and save rollback passed; login autostart not tested.\n";
 }
 
-localization::LanguagePaths languagePaths(const QString& root)
-{ return {localization::ResourcePolicy::LinuxUserResources, QCoreApplication::applicationDirPath(), QDir(root).filePath(QStringLiteral("languages"))}; }
 void render(QWidget& window, const QString& directory, const QString& name)
 {
     require(QDir().mkpath(directory), "Create requested PNG evidence directory"); settle();
@@ -447,7 +445,7 @@ void controllerContracts(const QString& root, const QString& executable, const Q
     const auto path = QDir(root).filePath(QStringLiteral("controller-config.json"));
     const QByteArray original = "{\"common\":{\"autoStart\":true,\"language\":\"en-US\",\"future\":42},\"shortcutKey\":{\"cap\":\"Ctrl+Shift+F8\"},\"outside\":\"preserve\"}";
     write(path, original); config::SettingsStore store(path); require(store.load().ok(), "Load actual controller config");
-    localization::LanguageCatalog catalog(languagePaths(root)); require(catalog.load(QStringLiteral("en-US")).usable, "Load actual embedded language catalog");
+    localization::LanguageCatalog catalog; require(catalog.load(QStringLiteral("en-US")).usable, "Load actual embedded language catalog");
     app::SettingsController controller(store, catalog, executable);
     require(controller.initialize(), "Initialize the production controller with shared loaded services");
     waitFor([&] { return !controller.busy(); }, "Application-owned original shortcut registers");
@@ -515,7 +513,7 @@ void unavailableContracts(const QString& root, const QString& executable, const 
 {
     config::SettingsStore store(QDir(root).filePath(QStringLiteral("unsupported-config.json")));
     write(store.path(), "{\"common\":{\"language\":\"en-US\"}}"); require(store.load().ok(), "Load actual unsupported-backend fixture");
-    localization::LanguageCatalog catalog(languagePaths(root)); require(catalog.load(QStringLiteral("en-US")).usable, "Load actual language");
+    localization::LanguageCatalog catalog; require(catalog.load(QStringLiteral("en-US")).usable, "Load actual language");
     app::SettingsController controller(store, catalog, executable); require(controller.initialize(), "Settings remain usable without a native shortcut backend");
     waitFor([&] { return !controller.busy(); }, "Unavailable actual backend completes");
     require(!controller.captureShortcutAvailable(), "Saved keys without a supported desktop backend never advertise an external stop action");
@@ -534,7 +532,7 @@ void oneShotContracts(const QString& root, const QString& executable)
 {
     config::SettingsStore store(QDir(root).filePath(QStringLiteral("one-shot-config.json")));
     require(store.load().ok(), "Load an isolated one-shot settings store");
-    localization::LanguageCatalog catalog(languagePaths(root));
+    localization::LanguageCatalog catalog;
     require(catalog.load(QStringLiteral("zh-CN")).usable, "Load the default language for one-shot capture");
     app::SettingsController controller(store, catalog, executable);
     int errors{};

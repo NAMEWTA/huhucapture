@@ -101,13 +101,7 @@ void settings(const QString& root)
     const QByteArray document("{\"common\":{\"language\":\"en-US\"},\"shortcutKey\":{\"cap\":\"Ctrl+Shift+F11\"},\"unknown\":{\"retain\":17}}");
     require(file.write(document) == document.size(), "Write the complete original settings"); file.close();
     require(store.load().ok(), "Load the actual settings without a replacement provider");
-    localization::LanguageCatalog catalog({
-#ifdef Q_OS_WIN
-        localization::ResourcePolicy::WindowsDirectoryFallback,
-#else
-        localization::ResourcePolicy::LinuxUserResources,
-#endif
-        root, root});
+    localization::LanguageCatalog catalog;
     require(catalog.load(QStringLiteral("en-US")).usable, "Load actual shared language resources");
     const auto before = read(store.path());
     auto controller = std::make_unique<application::SettingsController>(store, catalog, QCoreApplication::applicationFilePath());

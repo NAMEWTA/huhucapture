@@ -11,7 +11,6 @@ inline constexpr std::wstring_view author{ L"NAMEWTA" };
 inline constexpr std::wstring_view repositoryLabel{ L"NAMEWTA/huhucapture" };
 inline constexpr std::wstring_view repositoryUrl{ L"https://github.com/NAMEWTA/huhucapture" };
 inline constexpr std::wstring_view authorUrl{ L"https://github.com/NAMEWTA" };
-inline constexpr std::wstring_view languagesUrl{ L"https://github.com/NAMEWTA/huhucapture/tree/main/Lang" };
 inline constexpr std::wstring_view releasesUrl{ L"https://github.com/NAMEWTA/huhucapture/releases" };
 inline constexpr std::wstring_view latestReleaseApiUrl{ L"https://api.github.com/repos/NAMEWTA/huhucapture/releases/latest" };
 inline constexpr std::wstring_view releaseAssetPrefix{ L"https://github.com/NAMEWTA/huhucapture/releases/download/" };

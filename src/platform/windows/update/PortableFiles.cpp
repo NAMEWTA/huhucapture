@@ -333,7 +333,7 @@ bool managedPath(const std::wstring& value)
     }
     const auto parent = name.substr(0, slash);
     return sameName(parent, L"plugins") || sameName(parent, L"translations") ||
-        sameName(parent, L"Lang") || sameName(parent, L"licenses");
+        sameName(parent, L"lang") || sameName(parent, L"licenses");
 }
 
 Inventory parseInventory(std::string_view bytes)

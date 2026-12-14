@@ -1,8 +1,6 @@
 #include "services/localization/LanguageCatalog.h"
 
-#include <QDir>
 #include <QFile>
-#include <QFileInfo>
 #include <QJsonValue>
 #include <QResource>
 
@@ -29,18 +27,14 @@ struct Builtin {
     const char16_t* file;
 };
 
-constexpr std::array<Builtin, 6> builtins{{
+constexpr std::array<Builtin, 2> builtins{{
     {u"简体中文", u"zh-CN", u"简体中文.zh-CN.json"},
     {u"English", u"en-US", u"English.en-US.json"},
-    {u"繁體中文", u"zh-TW", u"繁體中文.zh-TW.json"},
-    {u"日本語", u"ja-JP", u"日本語.ja-JP.json"},
-    {u"Русский", u"ru-RU", u"Русский.ru-RU.json"},
-    {u"Bahasa Indonesia", u"id-ID", u"Bahasa Indonesia.id-ID.json"},
 }};
 
 QString resourcePath(const Builtin& entry)
 {
-    return QStringLiteral(":/huhucapture/Lang/") + QString::fromUtf16(entry.file);
+    return QStringLiteral(":/huhucapture/lang/") + QString::fromUtf16(entry.file);
 }
 
 QString builtinPath(const QString& code)
@@ -77,55 +71,17 @@ QString lookup(const QJsonObject& object, QStringView key)
 
 } // namespace
 
-LanguageCatalog::LanguageCatalog(LanguagePaths paths, QObject* parent)
-    : QObject(parent), paths_(std::move(paths))
+LanguageCatalog::LanguageCatalog(QObject* parent)
+    : QObject(parent)
 {
     initializeLanguageResources();
-}
-
-QVector<LanguageEntry> LanguageCatalog::externalEntries() const
-{
-    QString directory;
-    if (paths_.policy == ResourcePolicy::WindowsDirectoryFallback) {
-        const auto portable = QDir(paths_.applicationDirectory).filePath(QStringLiteral("Lang"));
-        // Presence of this directory, including an empty one, suppresses the
-        // user fallback. Never combine the two Windows resource directories.
-        directory = QFileInfo(portable).isDir() ? portable
-            : QDir(paths_.userDataDirectory).filePath(QStringLiteral("Lang"));
-    } else {
-        directory = QDir(paths_.userDataDirectory).filePath(QStringLiteral("Lang"));
-    }
-    QVector<LanguageEntry> entries;
-    const auto files = QDir(directory).entryInfoList({QStringLiteral("*.json")}, QDir::Files, QDir::Name);
-    for (const auto& file : files) {
-        const auto parts = file.fileName().split(u'.');
-        if (parts.size() != 3 || parts[0].isEmpty() || parts[1].isEmpty()
-            || parts[2] != QStringLiteral("json")) continue;
-        if (parts[1] == QStringLiteral("zh-CN") || parts[1] == QStringLiteral("en-US")) continue;
-        // Deterministic first entry for a code, instead of an ambiguous
-        // substring match such as "en" accidentally loading "en-US".
-        bool duplicate = false;
-        for (const auto& entry : entries) if (entry.code == parts[1]) { duplicate = true; break; }
-        if (!duplicate) entries.append({parts[0], parts[1], file.absoluteFilePath()});
-    }
-    return entries;
 }
 
 QVector<LanguageEntry> LanguageCatalog::available() const
 {
     QVector<LanguageEntry> entries;
-    const auto count = paths_.policy == ResourcePolicy::LinuxUserResources ? builtins.size() : 2;
-    for (std::size_t index = 0; index < count; ++index) {
-        const auto& entry = builtins[index];
+    for (const auto& entry : builtins)
         entries.append({QString::fromUtf16(entry.name), QString::fromUtf16(entry.code), resourcePath(entry)});
-    }
-    for (const auto& entry : externalEntries()) {
-        bool replaced = false;
-        for (auto& existing : entries) {
-            if (existing.code == entry.code) { existing = entry; replaced = true; break; }
-        }
-        if (!replaced) entries.append(entry);
-    }
     return entries;
 }
 
@@ -136,13 +92,7 @@ LanguageResult LanguageCatalog::load(const QString& code)
     QJsonObject english;
     result.error = readCatalog(builtinPath(QStringLiteral("en-US")), english);
     if (!result.error.ok()) return result; // Keep a previously working catalog.
-    QString source;
-    if (code == QStringLiteral("zh-CN") || code == QStringLiteral("en-US")) source = builtinPath(code);
-    else {
-        for (const auto& entry : externalEntries())
-            if (entry.code == code) { source = entry.source; break; }
-        if (source.isEmpty() && paths_.policy == ResourcePolicy::LinuxUserResources) source = builtinPath(code);
-    }
+    const auto source = builtinPath(code);
     QJsonObject selected;
     if (source.isEmpty())
         result.error = {Config::TextError::EmptyDocument, QStringLiteral("Selected language file was not found")};

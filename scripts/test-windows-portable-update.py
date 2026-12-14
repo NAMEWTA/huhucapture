@@ -109,7 +109,7 @@ def make_case(temp, archive, name):
         config / 'lan/identity.json': b'fixture identity: opaque preserved bytes',
         config / 'media/20261101-123456.png': b'fixture history: opaque preserved bytes',
         root / 'config.json': b'{"fixture":"independent adjacent configuration"}\n',
-        root / 'Lang/Custom.fr-FR.json': '{"fixture":"lang"}'.encode('utf-16'),
+        root / 'lang/Custom.fr-FR.json': '{"fixture":"lang"}'.encode('utf-16'),
         root / 'keep.txt': b'root file not in either package',
         root / 'licenses/keep.txt': b'unknown nested file',
     }

@@ -123,7 +123,7 @@ int main(int argc, char** argv)
         const auto expectedHash = parser.value(QStringLiteral("sha256"));
         require(expectedHash.size() == 64 && QByteArray::fromHex(expectedHash.toLatin1()).size() == 32,
             "The expected complete package digest is SHA-256");
-        localization::LanguageCatalog languages({localization::ResourcePolicy::LinuxUserResources, downloads, downloads});
+        localization::LanguageCatalog languages;
         require(languages.load(QStringLiteral("en-US")).usable, "Load the actual embedded English About instructions");
         service = std::make_unique<updates::UpdateService>(updates::Options{downloads, version, packageKind, origin});
         QObject::connect(service.get(), &updates::UpdateService::shutdownFinished, &application,

@@ -188,9 +188,8 @@ def verify_runtime(prefix):
         path = prefix / name
         bundle.require(path.is_file() and meta.machine(path) == 'windows', 'Missing native Windows Qt output: ' + name)
     qms = sorted((prefix / 'translations').glob('*.qm'))
-    bundle.require(qms and all((prefix / 'translations' / ('qtbase_' + language + '.qm')).is_file()
-                             for language in ('zh_CN', 'zh_TW', 'ja', 'ru')),
-                   'New Qt translations are missing the product languages')
+    bundle.require((prefix / 'translations' / 'qtbase_zh_CN.qm').is_file(),
+                   'Missing Simplified Chinese Qt translations')
     return {'files': [{'path': name, **API['identity'](prefix / name)} for name in files],
             'translations': [{'path': path.relative_to(prefix).as_posix(), **API['identity'](path)} for path in qms]}
 

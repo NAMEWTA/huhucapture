@@ -110,13 +110,7 @@ void realEditorPersistence(const QString& root)
     auto archive = std::make_shared<media::MediaArchiveService>(QDir(root).filePath(QStringLiteral("archive")));
     desktop::SystemClipboard clipboard; desktop::FileRevealer revealer;
     app::MediaWorkspace workspace(archive, clipboard, revealer);
-    HuhuCapture::Localization::LanguageCatalog language({
-#ifdef Q_OS_WIN
-        HuhuCapture::Localization::ResourcePolicy::WindowsDirectoryFallback,
-#else
-        HuhuCapture::Localization::ResourcePolicy::LinuxUserResources,
-#endif
-        root, root});
+    HuhuCapture::Localization::LanguageCatalog language;
     require(language.load(QStringLiteral("zh-CN")).usable, "Load the production Chinese catalog");
     workspace.setTranslator([&](QStringView key) { return language.text(key); });
     require(workspace.setEditorSettings(settings) && workspace.setEditorSettings(settings), "Bind the one real SettingsStore idempotently");
