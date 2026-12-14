@@ -163,9 +163,12 @@ void EditorCanvas::setInteractionEnabled(bool enabled)
     if (!enabled) { cancelPointerGesture(); finishTextEditing(); }
     interactionEnabled_ = enabled;
     textEditor_->setReadOnly(!enabled);
-    // An exposure during output can hide handles. Restore them even if the
-    // next move hits the same shape or the pointer stays in the note panel.
-    if (enabled && (hovered_ || (panelVisible_ && document_->selectedAnnotation()))) update();
+    // A paint during output omits the handles. A short operation can finish
+    // without one, leaving the existing handles intact.
+    if (enabled && paintedWhileDisabled_) {
+        paintedWhileDisabled_ = false;
+        if (hovered_ || (panelVisible_ && document_->selectedAnnotation())) update();
+    }
     setCursor(enabled ? (tool_ == EditorTool::None ? ::Qt::ArrowCursor : ::Qt::CrossCursor) : ::Qt::ArrowCursor);
 }
 
@@ -520,7 +523,9 @@ void EditorCanvas::paintEvent(QPaintEvent* event)
     for (const auto& shape : document_->activeItems()) {
         if (full || shape->intersectsPreview(area, view, scale, ratio)) shape->paint(painter, original_);
     }
-    if (!pureImage_ && interactionEnabled_) {
+    if (!interactionEnabled_) {
+        paintedWhileDisabled_ = true;
+    } else if (!pureImage_) {
         const auto dpi = static_cast<float>(devicePixelRatioF());
         const auto zoom = static_cast<float>(zoom_);
         // The shared note editor keeps its selected region visible even when

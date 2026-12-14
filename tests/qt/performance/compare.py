@@ -42,10 +42,16 @@ def check_receipt(sample, key, start, end):
         raise ValueError(f"Missing or stale receipt for {sample['case']}")
 
 
+def image_size(fields):
+    size = fields.get("width"), fields.get("height")
+    if not all(type(d) is int and d > 0 for d in size):
+        raise ValueError("Missing or invalid image dimensions")
+    return size
+
+
 def check_image(receipt, size, pixels):
-    dimensions = (receipt.get("width"), receipt.get("height"))
-    if (not all(type(d) is int and d > 0 for d in dimensions) or dimensions != size or
-            not pixels or receipt.get("pixels") != pixels or not receipt.get("sha256") or
+    if (image_size(receipt) != size or not pixels or
+            receipt.get("pixels") != pixels or not receipt.get("sha256") or
             type(receipt.get("bytes")) is not int or receipt["bytes"] <= 0):
         raise ValueError("Incomplete or mismatched received PNG")
 
@@ -138,7 +144,7 @@ def check_trace(sample, schema):
         hidden = m["result"].endswith("-save-history")
         if schema >= 3:
             size = (640, 360) if name == "record-region" else (3840, 2160)
-            if ((m.get("width"), m.get("height")) != size or m.get("bytes", 0) <= 0 or
+            if (image_size(m) != size or m.get("bytes", 0) <= 0 or
                     m["result"] != name + ("-save-history" if hidden else "-copy")):
                 raise ValueError("Invalid recording output")
         if hidden:
@@ -158,38 +164,48 @@ def check_trace(sample, schema):
         raise ValueError(f"Unknown workload: {case}")
     if names != expected:
         raise ValueError(f"Incomplete or out-of-order phases for {case}")
+    if schema >= 3:
+        fixed = {"copy-1080": (1920, 1080), "copy-4k": (3840, 2160),
+                 "scroll-save": (220, 228), "scroll-copy": (1280, 864)}
+        expected_size = (3840, 2160) if case.startswith("editor-") else fixed.get(case)
+        if expected_size and image_size(m) != expected_size:
+            raise ValueError(f"Unexpected output size for {case}")
     if case.startswith("copy-") or case == "scroll-copy" or (schema >= 2 and case.startswith("notes-")):
         check_receipt(sample, "receiver", times[-1]["start"], times[-1]["end"])
         receipt = m["receiver"]
         if receipt.get("pixels") != m["result"] or receipt.get("bytes") != m.get("bytes"):
             raise ValueError("Clipboard result does not match the archived image")
         if schema >= 3:
-            size = (m.get("width"), m.get("height"))
-            fixed = {"copy-1080": (1920, 1080), "copy-4k": (3840, 2160), "scroll-copy": (1280, 864)}
-            check_image(receipt, size, m["result"])
-            if fixed.get(case, size) != size or receipt["sha256"] != m.get("sha256"):
-                raise ValueError("Wrong dimensions or different encoded clipboard bytes")
+            check_image(receipt, image_size(m), m["result"])
+            if receipt["sha256"] != m.get("sha256"):
+                raise ValueError("Different encoded clipboard bytes")
     if case.startswith(("copy-", "scroll-")):
         if not times[-1]["start"] <= m.get("published", 0) <= times[-1]["end"]:
             raise ValueError("Publication outside the output interval")
 
 
+def runtime_identity(sample):
+    key = sample.get("platform"), sample.get("qt"), sample.get("desktop")
+    if not all(key) or key[0] not in ("xcb", "windows"):
+        raise ValueError("Missing or unsupported desktop runtime")
+    return key
+
+
 def measure(executable, case, timeout):
     started = time.monotonic_ns()
+    process = None
     try:
         process = subprocess.run([executable, "--isolated", case], capture_output=True,
                                  text=True, encoding="utf-8", errors="replace", timeout=timeout)
         ended = time.monotonic_ns()
-        try:
-            result = json.loads(process.stdout)
-        except ValueError as error:
-            raise ValueError(f"Invalid output ({process.returncode}): {process.stdout} {process.stderr}") from error
+        result = json.loads(process.stdout)
         if not isinstance(result, dict):
             raise ValueError("Expected a sample object")
         if process.stderr:
             result["diagnostic"] = process.stderr
         if process.returncode or result.get("case") != case:
-            raise ValueError(f"Scenario failed ({process.returncode}): {result}")
+            raise ValueError(f"Scenario failed ({process.returncode})")
+        runtime_identity(result)
         total_ns([result], [case])
         # On Linux Python and libstdc++ base these timestamps on CLOCK_MONOTONIC.
         # Include executable loading and process exit in their respective jobs.
@@ -207,8 +223,19 @@ def measure(executable, case, timeout):
                 result["wait_ns"] += ended - exited
             total_ns([result], [case])
         check_trace(result, SCHEMA)
-    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+    except (OSError, ValueError, TypeError, LookupError, AttributeError, subprocess.TimeoutExpired) as error:
+        # Keep the original probe text even if its JSON structure prevents
+        # normalizing the sample. run() writes this record before stopping.
         result = dict(case=case, ok=False, error=str(error))
+        if process is not None:
+            result.update(stdout=process.stdout, stderr=process.stderr, returncode=process.returncode)
+        elif isinstance(error, subprocess.TimeoutExpired):
+            # The final Windows pipe read can return text. Interrupted reads
+            # on POSIX can still be bytes, including an incomplete UTF-8 tail.
+            def partial_text(data):
+                return data.decode("utf-8", "replace") if isinstance(data, bytes) else data or ""
+
+            result.update(stdout=partial_text(error.stdout), stderr=partial_text(error.stderr))
     result["process_start_ns"] = started
     result["process_ns"] = time.monotonic_ns() - started
     return result
@@ -284,9 +311,9 @@ def read_pairs(path):
                     sample = item.get("sample", {})
                     if sample.get("ok") is not True or type(sample.get("process_ns")) is not int:
                         raise ValueError(f"Incomplete sample in pair {pair}: {case}")
-                    key = (sample.get("platform"), sample.get("qt"), sample.get("desktop"))
-                    if not all(key) or sample["process_ns"] < sample.get("wait_ns", 0):
-                        raise ValueError("Missing runtime or impossible duration")
+                    key = runtime_identity(sample)
+                    if sample["process_ns"] < sample.get("wait_ns", 0):
+                        raise ValueError("Impossible process duration")
                     if environment is None:
                         environment = key
                     if key != environment:
@@ -308,8 +335,11 @@ def read_pairs(path):
                     check_trace(sample, schema)
                     previous_end = end
                 results[role].append(samples)
+            # The row-wise pixel digest does not describe the canvas shape.
+            # Annotations can grow the canvas, but both versions must agree.
+            keys = ("result", "width", "height") if schema >= 3 else ("result",)
             for a, b in zip(results["A"][-1], results["B"][-1]):
-                if a["metrics"]["result"] != b["metrics"]["result"]:
+                if any(a["metrics"].get(k) != b["metrics"].get(k) for k in keys):
                     raise ValueError(f"Unequal output in pair {pair}: {a['case']}")
         if next(log, None) is not None:
             raise ValueError("Unexpected additional sample")

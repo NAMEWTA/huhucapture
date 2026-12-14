@@ -505,6 +505,10 @@ void hoverUpdates()
     hover({51, 51});
     require(!watch.requested && !watch.painted, "same handle has no visual change");
     canvas.setInteractionEnabled(false);
+    canvas.setInteractionEnabled(true);
+    hover({51, 51});
+    require(!watch.requested && !watch.painted, "a brief output did not hide the hover handles");
+    canvas.setInteractionEnabled(false);
     canvas.repaint(); // A newly exposed output window hides handles while busy.
     canvas.setInteractionEnabled(true);
     hover({51, 51});
@@ -676,6 +680,23 @@ void selectionChromeAndWheel()
     canvas.setAnnotationPanelVisible(true);
     const auto selected = canvas.grab().toImage();
     require(!sameBytes(selected, unselected), "selected annotation keeps real handles after the pointer enters the note panel");
+    QCoreApplication::sendPostedEvents(&canvas, QEvent::UpdateRequest);
+    PaintRegions output;
+    canvas.installEventFilter(&output);
+    canvas.setInteractionEnabled(false);
+    canvas.setInteractionEnabled(true);
+    QCoreApplication::sendPostedEvents(&canvas, QEvent::UpdateRequest);
+    require(output.damage.isEmpty(), "a brief output must not redraw an untouched selection");
+    canvas.setInteractionEnabled(false);
+    const auto busy = canvas.grab().toImage();
+    require(sameBytes(busy, unselected), "exposure during output omits selection handles");
+    output.damage = {};
+    canvas.setInteractionEnabled(true);
+    QCoreApplication::sendPostedEvents(&canvas, QEvent::UpdateRequest);
+    const auto restored = output.damage;
+    canvas.removeEventFilter(&output);
+    require(!restored.isEmpty() && sameBytes(replayPreview(canvas, busy, restored), selected),
+        "selection handles return after exposure without a mouse move");
     press(canvas, {140, 50});
     require(canvas.pointerGestureActive(), "existing annotation begins a captured resize");
     require(sameBytes(canvas.grab().toImage(), unselected), "hover handles stay out of the active gesture paint");

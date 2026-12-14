@@ -107,3 +107,23 @@
 
 - 不改变两端生产程序和计时顺序。将 Python 度量层复制到本机 `strict-offline`，先加入负例。[图片检查](../../../../tests/qt/performance/compare.py) 固定 4K 编辑和长图另存尺寸，批注扩展画布保留实际返回尺寸，按对核对两端的宽高与摘要。畸形返回保留探针标准输出、错误输出和退出码，超时保留已有的部分输出。`red.log` 复现 5 个误收与两个漏记异常，`red-timeout.log` 另复现超时未留输出。`green-final.log` 9 组通过。`replay.log` 的 12 个真实记录变异被拒绝，另有 4 种畸形输出都落入失败行。协议 1、2 的旧检查、协议 3 的功能预检和校准原件均可读取。执行正式配对仍用冻结的原驱动，追加核验独立进行。
 - 已限定 Linux 文档中的核验时点。将两处测试图像重放提取为 `replayPreview`，额外检查绘制结束结果。`13-refactor-{app,qt-Debug,qt-Release}-tests.log` 分别通过 8、7、7 项，`13-refactor-native-app-*.log` 九档缩放均通过。生产层三项预览参数传递只在两个相邻类型间使用，现有调用处直接传比例和 DPI，保持接口不变。
+
+## 输出刷新修正的独立复核
+
+以用户指定的阶段提交 `ff0037a8e23ac10c6482e352cc245438012a3087` 为增量基准。两名新审查者分轴独立核对工作区，复核前后均验证 `review-v8-delta.sha256` 的 7 个文件，清单摘要为 `5e7f8f454cb52d3d0d72b09876f956e03019ea84c91d3f9b6b93451f5969dc23`。合并基点和 HEAD 均等于阶段提交，`git log ff0037a..HEAD --oneline` 为空。范围取 `git diff --merge-base ff0037a --name-status -z -- src tests docs build` 与 `git ls-files --others --exclude-standard -z -- src tests docs build`，后者为空。排除原有 206 项本地改动、实验原件和持续更新的 Change 记录。审查者均只做静态核对，测试由实施者另行执行。
+
+### 规范
+
+**明确偏差 1 项。** 中等。[运行说明](../../../../docs/performance.md) 要求保留失败记录。`compare.py` 原第 232–235 行假设超时后的输出总是字节串。当前 CPython 的 `subprocess.py` 第 558–566、1030–1037、1613–1615、1681–1685 行显示 Windows 终止进程后再次读取管道，`text=True` 可把异常中的部分输出替换为文本。对非空文本调用 `decode` 会在写入原件前再次异常。
+
+**设计判断 1 项。** 两路输出有重复的转换，已统一到 [partial_text](../../../../tests/qt/performance/compare.py)。没有发现新增的产品分层或编辑契约问题。
+
+### 规格
+
+**部分完成 1 项，范围扩张 0 项，实现问题 1 项。** 仍缺跨平台、冷热层及部分资源和精度检查，现有结果不能证明千倍。实现问题与规范轴指向同一处。`measure` 在处理异常时中断，`run` 无法记录这次尝试，违反[失败计数](spec.md#1-怎样判定整体性能)的要求。未发现刷新修正导致额外的可见行为变化。
+
+### 修正与实测
+
+- `strict-timeout-text-red.log` 以非空中文文本复现 `AttributeError`。修正后 `strict-timeout-text-green.log` 共 9 组通过。`strict-timeout-retention/trial0.jsonl` 至 `trial3.jsonl` 用模拟的超时异常走真实记录路径，文本、字节、空值及末尾截断的 UTF-8 均写成失败行，损坏字符用 U+FFFD 替换。该试验不能代替 Windows 管道原生测试。
+- `strict-final-replay.log` 复读协议 1、2、3 的原件，12 个宽高变异全部拒绝，4 个畸形进程输出全部落盘。用补强规则重算上一版主组、小文档的 A/A 与 A/B，逐一比对逐对值、汇总表、次序表和小文档分段表，均相同。中断的第 12 批和超时的第 19 批仍判为不完整。
+- 相对审查清单仅更改 [compare.py](../../../../tests/qt/performance/compare.py) 和 [compare_tests.py](../../../../tests/qt/performance/compare_tests.py)。复核改后 `review-v8-resolved.sha256` 的 7 项，清单摘要 `2c2d39260328817f4fef915ce5c8e6d3c1e6c1707232f4c0ea9a9bd52ab79617`。产品与测量程序的冻结和实测另见[集成验证](evidences/13-integrated.md#修正后的复验安排)。

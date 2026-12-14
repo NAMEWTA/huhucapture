@@ -2,9 +2,11 @@
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import subprocess
 import unittest
+from unittest.mock import patch
 
-from compare import check_trace, paired_interval, read_pairs, total_ns
+from compare import check_trace, measure, paired_interval, read_pairs, total_ns
 
 
 class ReportTests(unittest.TestCase):
@@ -113,6 +115,68 @@ class ReportTests(unittest.TestCase):
             metrics = dict(item["metrics"], **{key: data})
             with self.subTest(case=item["case"], key=key, value=data), self.assertRaises(ValueError):
                 check_trace(dict(item, metrics=metrics), 3)
+
+    def test_saved_dimensions(self):
+        for case, size, metrics, phases in (
+                ("scroll-save", (220, 228), dict(wheels=[2, 4], published=17), ["scroll", "output"]),
+                ("editor-small", (3840, 2160), dict(shapes=10, hover_moves=120),
+                 ["hover"] * 24 + ["drag"] * 20 + ["undo"] * 10 + ["redo"] * 10 + ["output"])):
+            times = [dict(name=name, start=10 * i, end=10 * i + 10) for i, name in enumerate(phases)]
+            item = dict(case=case, platform="xcb", intervals=times)
+            width, height = size
+            check_trace(dict(item, metrics=dict(metrics, width=width, height=height)), 3)
+            for wrong in (metrics, dict(metrics, width=height, height=width)):
+                with self.subTest(case=case, metrics=wrong), self.assertRaises(ValueError):
+                    check_trace(dict(item, metrics=wrong), 3)
+
+    def test_notes_pair_requires_same_expanded_canvas(self):
+        def row(role, base, width, height):
+            phases = ["region", "note", "drag", "select-note", "note", "undo", "redo", "output"]
+            intervals = [dict(name=name, start=base + i, end=base + i + 1) for i, name in enumerate(phases)]
+            png = dict(width=width, height=height, bytes=300, sha256="a" * 64)
+            receiver = dict(png, pixels="b" * 64, read=intervals[-1]["end"])
+            sample = dict(case="notes-1", ok=True, platform="xcb", qt="6", desktop=[3840, 2160, 1],
+                          process_start_ns=base, process_ns=10, wait_ns=len(phases), intervals=intervals,
+                          metrics=dict(png, result=receiver["pixels"], notes=1, receiver=receiver))
+            return dict(pair=0, role=role, sample=sample)
+
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pair.jsonl"
+            header = dict(schema=3, cases=["notes-1"], pairs=1, seed=3)
+            for size in ((3200, 2160), (2160, 3200)):
+                rows = [header, row("A", 10, 3200, 2160), row("B", 30, *size)]
+                path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+                if size == (3200, 2160):
+                    self.assertEqual(read_pairs(path)[2]["A"][0][0], rows[1]["sample"])
+                else:
+                    with self.assertRaises(ValueError):
+                        read_pairs(path)
+
+    def test_bad_probe_output_is_recorded(self):
+        # A valid duration and result cannot rescue a missing platform or broken metrics.
+        sample = dict(case="loopback", ok=True, qt="6", desktop=[3840, 2160, 1], wait_ns=1,
+                      intervals=[dict(name="empty", start=1, end=2)], metrics=dict(result="loopback"))
+        for payload in (sample, dict(sample, platform="xcb", metrics=[])):
+            raw = json.dumps(payload)
+            process = subprocess.CompletedProcess([], 0, stdout=raw, stderr="diagnostic")
+            with self.subTest(payload=payload), patch("compare.subprocess.run", return_value=process):
+                result = measure(Path("probe"), "loopback", 1)
+                self.assertFalse(result["ok"])
+                self.assertEqual(result["stdout"], raw)
+                self.assertEqual(result["stderr"], process.stderr)
+                self.assertTrue(result["error"])
+                self.assertIn("process_ns", result)
+
+    def test_timeout_keeps_partial_output(self):
+        for out, err, expected in ((b"partial", b"failed", ("partial", "failed")),
+                                   ("部分", "诊断", ("部分", "诊断")),
+                                   (None, None, ("", "")),
+                                   (b"partial\xe4", None, ("partial\ufffd", ""))):
+            failure = subprocess.TimeoutExpired("probe", 1, output=out, stderr=err)
+            with self.subTest(output=out, error=err), patch("compare.subprocess.run", side_effect=failure):
+                result = measure(Path("probe"), "loopback", 1)
+                self.assertFalse(result["ok"])
+                self.assertEqual((result["stdout"], result["stderr"]), expected)
 
     def test_resampling_preserves_pairs(self):
         self.assertEqual(paired_interval([2, 4, 6], [1, 2, 3], seed=7), (2, 2, 2))
