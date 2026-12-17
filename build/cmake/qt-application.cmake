@@ -37,6 +37,11 @@ target_link_libraries(huhucapture_capture_session PUBLIC huhucapture_editor huhu
 if(WIN32)
     target_sources(huhucapture_capture_session PRIVATE src/platform/windows/DesktopPointer.cpp)
     target_link_libraries(huhucapture_capture_session PRIVATE user32)
+elseif(APPLE)
+    target_sources(huhucapture_capture_session PRIVATE
+        src/platform/macos/MacScreenLayout.mm
+        src/platform/macos/DesktopPointer.mm src/platform/macos/WindowActivation.mm)
+    target_link_libraries(huhucapture_capture_session PRIVATE "-framework AppKit" "-framework CoreGraphics")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(XCB_POINTER REQUIRED IMPORTED_TARGET xcb)
@@ -85,11 +90,15 @@ set_target_properties(huhucapture_recording_ui PROPERTIES AUTOMOC ON CXX_EXTENSI
 target_link_libraries(huhucapture_recording_ui PUBLIC huhucapture_recording_session
     huhucapture_capture_session huhucapture_desktop)
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET PkgConfig::FFMPEG)
+if(TARGET PkgConfig::FFMPEG)
     add_library(huhucapture_mp4_encoder STATIC
         src/services/media/Mp4Encoder.h src/services/media/Mp4Encoder.cpp)
     target_link_libraries(huhucapture_mp4_encoder PUBLIC huhucapture_media_frames
         PRIVATE huhucapture_file_committer PkgConfig::FFMPEG)
+    if(APPLE)
+        target_sources(huhucapture_mp4_encoder PRIVATE src/platform/macos/MacRecordingVideo.cpp)
+        target_link_libraries(huhucapture_mp4_encoder PRIVATE "-framework CoreVideo" "-framework VideoToolbox")
+    endif()
     set_target_properties(huhucapture_mp4_encoder PROPERTIES CXX_EXTENSIONS OFF)
 endif()
 
@@ -107,7 +116,7 @@ if(HUHUCAPTURE_RUST_VALIDATION)
     target_link_libraries(huhucapture_recording PUBLIC huhucapture_media_archive
         huhucapture_frame_normalizer huhucapture_recording_session huhucapture_recording_ui
         PRIVATE huhucapture_gif_encoder)
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET PkgConfig::FFMPEG)
+    if(TARGET PkgConfig::FFMPEG)
         target_sources(huhucapture_recording PRIVATE
             src/recording/SoftwareMp4Recording.h src/recording/SoftwareMp4Recording.cpp)
         target_link_libraries(huhucapture_recording PRIVATE huhucapture_mp4_encoder)
@@ -142,7 +151,7 @@ if(BUILD_TESTING AND TARGET huhucapture_video_inspection)
     endif()
 endif()
 
-if(NOT WIN32 AND (NOT TARGET huhucapture_portal OR NOT TARGET huhucapture_pipewire))
+if(NOT WIN32 AND NOT APPLE AND (NOT TARGET huhucapture_portal OR NOT TARGET huhucapture_pipewire))
     return()
 endif()
 
@@ -156,7 +165,7 @@ set_target_properties(huhucapture_desktop_settings PROPERTIES AUTOMOC ON CXX_EXT
 target_link_libraries(huhucapture_desktop_settings PUBLIC huhucapture_settings
     huhucapture_languages huhucapture_desktop huhucapture_launch_command Qt6::Gui)
 
-if(WIN32 OR TARGET huhucapture_pipewire)
+if(WIN32 OR APPLE OR TARGET huhucapture_pipewire)
     add_library(huhucapture_live_capture STATIC
         src/services/capture/LiveCaptureSource.h src/services/capture/LiveCaptureSource.cpp
         src/services/capture/LiveFrameReader.h src/services/capture/LiveFrameReader.cpp)
@@ -227,6 +236,25 @@ if(WIN32)
                 ENVIRONMENT "QT_QPA_PLATFORM=windows")
         endif()
     endif()
+elseif(APPLE)
+    target_sources(huhucapture_desktop_settings PRIVATE
+        src/platform/macos/GlobalShortcut.mm src/platform/macos/AutoStart.mm)
+    target_link_libraries(huhucapture_desktop_settings PRIVATE huhucapture_capture_session
+        "-framework Carbon" "-framework ServiceManagement" "-framework AppKit")
+    target_sources(huhucapture_desktop_capture PRIVATE
+        src/platform/macos/MacCapture.mm src/platform/macos/NativeScrollSource.mm
+        src/platform/macos/ScreenCaptureBackend.mm)
+    target_link_libraries(huhucapture_desktop_capture PRIVATE "-framework ScreenCaptureKit"
+        "-framework CoreGraphics" "-framework CoreMedia" "-framework CoreVideo"
+        "-framework AppKit" "-framework ApplicationServices")
+    if(TARGET huhucapture_recording)
+        target_sources(huhucapture_recording PRIVATE src/platform/macos/RecordingBackend.mm
+            src/platform/macos/MacAudio.mm)
+        target_link_libraries(huhucapture_recording PRIVATE huhucapture_desktop_capture
+            PkgConfig::FFMPEG Threads::Threads "-framework AVFoundation" "-framework CoreMedia"
+            "-framework CoreVideo" "-framework VideoToolbox" "-framework AudioToolbox"
+            "-framework CoreFoundation")
+    endif()
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Qt6 6.12.1 EXACT REQUIRED COMPONENTS WaylandClientPrivate GuiPrivate)
     pkg_check_modules(XCB_CAPTURE REQUIRED IMPORTED_TARGET xcb xcb-shm xcb-randr xcb-xfixes xcb-xtest xcb-shape)
@@ -277,20 +305,22 @@ set_target_properties(huhucapture PROPERTIES CXX_EXTENSIONS OFF
 include(build/cmake/qt-install.cmake)
 
 if(BUILD_TESTING)
-    add_executable(qt_package_runtime_probe tests/qt/package_runtime_probe.cpp)
-    target_compile_features(qt_package_runtime_probe PRIVATE cxx_std_20)
-    set_target_properties(qt_package_runtime_probe PROPERTIES CXX_EXTENSIONS OFF)
-    target_link_libraries(qt_package_runtime_probe PRIVATE Qt6::Core Qt6::Network)
-    if(WIN32)
-        target_link_libraries(qt_package_runtime_probe PRIVATE psapi)
-    endif()
-    add_executable(installation_gui_probe tests/qt/installation_gui_probe.cpp)
-    target_link_libraries(installation_gui_probe PRIVATE huhucapture_desktop_capture Qt6::Widgets)
-    set_target_properties(installation_gui_probe PROPERTIES CXX_EXTENSIONS OFF)
-    if(WIN32)
-        target_link_libraries(installation_gui_probe PRIVATE user32 psapi ole32 shell32 uuid)
-    else()
-        target_link_libraries(installation_gui_probe PRIVATE PkgConfig::XCB_CAPTURE)
+    if(NOT APPLE)
+        add_executable(qt_package_runtime_probe tests/qt/package_runtime_probe.cpp)
+        target_compile_features(qt_package_runtime_probe PRIVATE cxx_std_20)
+        set_target_properties(qt_package_runtime_probe PROPERTIES CXX_EXTENSIONS OFF)
+        target_link_libraries(qt_package_runtime_probe PRIVATE Qt6::Core Qt6::Network)
+        if(WIN32)
+            target_link_libraries(qt_package_runtime_probe PRIVATE psapi)
+        endif()
+        add_executable(installation_gui_probe tests/qt/installation_gui_probe.cpp)
+        target_link_libraries(installation_gui_probe PRIVATE huhucapture_desktop_capture Qt6::Widgets)
+        set_target_properties(installation_gui_probe PROPERTIES CXX_EXTENSIONS OFF)
+        if(WIN32)
+            target_link_libraries(installation_gui_probe PRIVATE user32 psapi ole32 shell32 uuid)
+        else()
+            target_link_libraries(installation_gui_probe PRIVATE PkgConfig::XCB_CAPTURE)
+        endif()
     endif()
     if(WIN32)
         function(huhucapture_portable_update_fixture)
@@ -323,9 +353,14 @@ if(BUILD_TESTING)
     add_test(NAME qt_capture_mixed_dpi COMMAND qt_capture_placement --mixed-dpi
         -platform "offscreen:configfile=tests/qt/mixed-dpi-screens.json")
     set_tests_properties(qt_capture_mixed_dpi PROPERTIES TIMEOUT 60 WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-    add_executable(qt_settings_controller tests/qt/settings_controller_tests.cpp)
-    set_target_properties(qt_settings_controller PROPERTIES CXX_EXTENSIONS OFF)
-    target_link_libraries(qt_settings_controller PRIVATE huhucapture_desktop_settings)
+    if(APPLE)
+        add_executable(macos_shortcut_tests tests/qt/macos_shortcut_tests.cpp)
+        target_link_libraries(macos_shortcut_tests PRIVATE huhucapture_desktop_settings)
+    else()
+        add_executable(qt_settings_controller tests/qt/settings_controller_tests.cpp)
+        set_target_properties(qt_settings_controller PROPERTIES CXX_EXTENSIONS OFF)
+        target_link_libraries(qt_settings_controller PRIVATE huhucapture_desktop_settings)
+    endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         add_executable(qt_capture_lifecycle tests/qt/capture_lifecycle_tests.cpp)
         set_target_properties(qt_capture_lifecycle PROPERTIES CXX_EXTENSIONS OFF)
@@ -362,7 +397,7 @@ if(BUILD_TESTING)
                 "${PROJECT_BINARY_DIR}/settings-controller-render/$<CONFIG>")
             set_tests_properties(qt_settings_controller_x11 PROPERTIES TIMEOUT 180)
         endif()
-    else()
+    elseif(WIN32)
         add_test(NAME qt_settings_controller COMMAND qt_settings_controller
             "${PROJECT_BINARY_DIR}/settings-controller-render/$<CONFIG>")
         set_tests_properties(qt_settings_controller PROPERTIES TIMEOUT 180

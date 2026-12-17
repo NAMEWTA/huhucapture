@@ -43,7 +43,9 @@ VideoThumbnailResult makeCover(const AVFrame& frame, unsigned edge, const Limits
         return {{Error::Unsupported, QStringLiteral("HDR thumbnail tone mapping has not been validated")}, {}};
     const QSize original(frame.width, frame.height);
     const auto dimensions = original.width() <= static_cast<int>(edge) && original.height() <= static_cast<int>(edge) ? original :
-        original.scaled(static_cast<int>(edge), static_cast<int>(edge), Qt::KeepAspectRatio);
+        // Very wide (or tall) desktop selections may round their short
+        // edge to zero. Keep one pixel within the nonzero edge budget.
+        original.scaled(static_cast<int>(edge), static_cast<int>(edge), Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
     // Fixed FFmpeg's SIMD output kernels require their native aligned row and
     // tail allocation. A tightly packed QImage is not that allocation: the
     // actual 252x190 X11 recording wrote 16 bytes beyond its last RGB32 row.

@@ -8,6 +8,8 @@
 
 #ifdef Q_OS_WIN
 #include "platform/windows/DesktopFiles.h"
+#elif defined(Q_OS_MACOS)
+#include "platform/macos/DesktopFiles.h"
 #endif
 
 namespace HuhuCapture::Desktop {
@@ -78,6 +80,9 @@ RemovalResult recycle(const Media::MediaArchiveService& archive, const Media::En
         recycled = native.completed();
         if (!native.recycledPath.empty()) output.recycledPath = QDir::fromNativeSeparators(QString::fromStdWString(native.recycledPath.wstring()));
         if (!recycled) output.failure = fromNative(native);
+#elif defined(Q_OS_MACOS)
+        output.failure = Platform::MacOS::trashFile(entry.path, output.recycledPath);
+        recycled = !output.failure;
 #else
         QFile file(entry.path);
         recycled = file.moveToTrash();
@@ -91,7 +96,9 @@ RemovalResult recycle(const Media::MediaArchiveService& archive, const Media::En
         }
         if (!reservation.lease->unchanged()) { output.failure = changed(); return output; }
         if (output.failure.code == Error::ChangedOnDisk) return output;
+#ifndef Q_OS_MACOS
         output.permanentPermit = std::shared_ptr<const PermanentRemovalPermit>(new PermanentRemovalPermit(std::move(reservation.lease)));
+#endif
         return output;
     } catch (const std::bad_alloc&) {
         output.failure = {Error::Allocation, 0, QStringLiteral("Insufficient memory for the file operation")};

@@ -39,7 +39,7 @@ bool persistentLaunchExecutable(const QString& executable)
     if (!validText(executable) || !QDir::isAbsolutePath(executable)) return false;
     const QFileInfo file(executable);
     if (!file.isFile() || !file.isExecutable()) return false;
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
     // '=' is not allowed in the Exec executable token by Desktop Entry 1.5.
     if (executable.contains(QChar(u'='))) return false;
     const auto outer = qEnvironmentVariable("APPIMAGE");

@@ -51,14 +51,25 @@ void recycleContracts(const QString& root)
     std::stop_source stop; stop.request_stop();
     result = worker([&] { return Desktop::recycle(archive, entry, stop.get_token()); });
     require(result.failure.code == Desktop::Error::Cancelled && QFile::exists(entry.path), "cancelled recycle keeps the actual file");
-    result = worker([&] { return Desktop::recycle(archive, entry); });
-    diagnose("real recycle", result);
-    require(result.completed() && result.effect == Desktop::RemovalEffect::Recycled && !QFile::exists(entry.path),
-        "the real platform recycle operation removes the exact confirmed original");
-#ifndef Q_OS_WIN
-    require(!result.recycledPath.isEmpty() && QFile::exists(result.recycledPath), "the real XDG trash retains a recoverable file");
-    require(!QImage(result.recycledPath).isNull(), "the actual recycled PNG remains decodable");
+#ifdef Q_OS_MACOS
+    // Finder Trash is shared with the logged-in account. Keep the real transfer
+    // explicit and do not assume permission to enumerate the user's Trash.
+    const bool actualTrash = QCoreApplication::arguments().contains(QStringLiteral("--real-desktop"));
+#else
+    constexpr bool actualTrash = true;
 #endif
+    if (actualTrash) {
+        result = worker([&] { return Desktop::recycle(archive, entry); });
+        diagnose("real recycle", result);
+        require(result.completed() && result.effect == Desktop::RemovalEffect::Recycled && !QFile::exists(entry.path),
+            "the real platform recycle operation removes the exact confirmed original");
+#ifdef Q_OS_LINUX
+        require(!result.recycledPath.isEmpty() && QFile::exists(result.recycledPath), "the real XDG trash retains a recoverable file");
+        require(!QImage(result.recycledPath).isNull(), "the actual recycled PNG remains decodable");
+#elif defined(Q_OS_MACOS)
+        require(!result.permanentPermit && !result.recycledPath.isEmpty(), "macOS reports the destination in Trash");
+#endif
+    }
     entry = saved(archive);
     { QFile modified(entry.path); require(modified.open(QIODevice::Append), "open the real archive for an external change");
       require(modified.write("x", 1) == 1 && modified.flush(), "make a real on-disk snapshot mismatch"); }
@@ -66,7 +77,7 @@ void recycleContracts(const QString& root)
     require(result.failure.code == Desktop::Error::ChangedOnDisk && !result.permanentPermit && QFile::exists(entry.path),
         "a stale confirmation cannot recycle a changed original");
     require(!Desktop::permanentlyRemove({}).completed(), "no permit means no permanent deletion");
-    std::cout << "PASS real recycle, busy lease, cancellation and changed-file protection\n";
+    std::cout << "PASS recycle admission, busy lease, cancellation and changed-file protection\n";
 }
 
 #ifdef Q_OS_WIN
@@ -92,7 +103,7 @@ void failedTrashContracts(const QString& root)
     require(!worker([&] { return Desktop::permanentlyRemove(result.permanentPermit); }).completed(), "the same confirmation permit cannot be replayed");
     std::cout << "PASS actual Windows sharing violation and separate permanent-confirmation permit\n";
 }
-#else
+#elif defined(Q_OS_LINUX)
 void failedTrashContracts(const QString& root)
 {
     const auto originalData = qgetenv("XDG_DATA_HOME");
@@ -148,7 +159,7 @@ void failedOriginalUnlink(const QString& root)
 int main(int argc, char** argv)
 {
     QTemporaryDir isolated; if (!isolated.isValid()) return 2;
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
     const auto data = isolated.path() + QStringLiteral("/xdg-data");
     if (!QDir().mkpath(data)) return 2;
     qputenv("XDG_DATA_HOME", QFile::encodeName(data));
@@ -156,8 +167,10 @@ int main(int argc, char** argv)
     QCoreApplication app(argc, argv);
     try {
         recycleContracts(isolated.path());
+#ifndef Q_OS_MACOS
         failedTrashContracts(isolated.path());
-#ifndef Q_OS_WIN
+#endif
+#ifdef Q_OS_LINUX
         failedOriginalUnlink(isolated.path());
 #endif
         return 0;

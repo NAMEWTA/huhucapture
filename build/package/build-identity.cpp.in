@@ -4,6 +4,8 @@ extern "C" {
 #if defined(_MSC_VER)
 #pragma section(".huhu", read)
 __declspec(allocate(".huhu")) extern const char huhuPackageIdentity[] =
+#elif defined(__APPLE__)
+__attribute__((used, retain, section("__TEXT,__huhucapture"))) extern const char huhuPackageIdentity[] =
 #else
 __attribute__((used, retain, section(".huhucapture"))) extern const char huhuPackageIdentity[] =
 #endif

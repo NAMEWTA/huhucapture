@@ -82,6 +82,8 @@ std::optional<Updates::PackageKind> installedPackage()
 {
 #ifdef Q_OS_WIN
     return Updates::readInstallation(QCoreApplication::applicationDirPath(), versionText(), u"windows", u"x64").packageKind;
+#elif defined(Q_OS_MACOS)
+    return Updates::readInstallation(QCoreApplication::applicationDirPath(), versionText(), u"macos", u"arm64").packageKind;
 #else
     return Updates::readInstallation(QCoreApplication::applicationDirPath(), versionText(), u"linux", u"amd64").packageKind;
 #endif
@@ -256,7 +258,7 @@ struct DesktopApplication::State {
             box->open();
             return;
         }
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
         if (!releaseClipboard && QGuiApplication::clipboard()->ownsClipboard()) {
             // X11/Wayland ownership is not a clipboard-manager retention
             // receipt. Keep an explicit visible owner until replacement or
@@ -654,7 +656,13 @@ struct DesktopApplication::State {
                 if (stopping) { finishExit(); return; }
                 if (error) {
                     captureActive = false; refreshShortcutSuspension();
-                    if (error.code != Capture::Failure::Code::Cancelled) showError(error.detail);
+                    if (error.code != Capture::Failure::Code::Cancelled) {
+#ifdef Q_OS_MACOS
+                        showError(error.code == Capture::Failure::Code::Denied ? text(u"app.macScreenDenied") : error.detail);
+#else
+                        showError(error.detail);
+#endif
+                    }
                     restoreLauncher(); queueIdleCheck(); return;
                 }
                 Capture::StartOptions options;
@@ -723,6 +731,7 @@ struct DesktopApplication::State {
         currentEntry = request.entry; captureActive = true; refreshShortcutSuspension();
         const auto attempt = ++captureAttempt;
         if (launcher) launcher->hide();
+#ifdef Q_OS_LINUX
         if (capability.state == Capture::CapabilityState::RequiresPermission) {
             auto* parent = new QDialog;
             parent->setObjectName(QStringLiteral("capturePermissionWindow")); parent->setWindowTitle(text(u"app.capture"));
@@ -740,6 +749,7 @@ struct DesktopApplication::State {
             });
             permission = parent; parent->resize(360, 140); parent->show();
         }
+#endif
         QTimer::singleShot(0, &owner, [this, attempt] {
             if (stopping || !captureActive || captureAttempt != attempt) return;
             if (permission && !activationToken.isEmpty()) {
@@ -915,9 +925,12 @@ bool DesktopApplication::start(Core::StartupRequest request)
     // settings service, shortcut, tray or error window over an active capture.
     const QFileInfo settingsFile(state_->paths.settingsFile);
     const auto canonicalSettings = settingsFile.canonicalFilePath();
-    auto scope = (canonicalSettings.isEmpty() ? settingsFile.absoluteFilePath() : canonicalSettings) + QChar(u'|') +
+    auto scope = (canonicalSettings.isEmpty() ? settingsFile.absoluteFilePath() : canonicalSettings);
+#ifndef Q_OS_MACOS
+    scope += QChar(u'|') +
         qEnvironmentVariable("XDG_SESSION_ID") + QChar(u'|') + qEnvironmentVariable("WAYLAND_DISPLAY") +
         QChar(u'|') + qEnvironmentVariable("DISPLAY");
+#endif
     state_->instance = std::make_unique<SingleInstance>(state_->paths.runtimeDirectory, scope,
         [this](const Core::StartupRequest& activation) { return activate(activation); });
     state_->instance->setParent(this);

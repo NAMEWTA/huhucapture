@@ -37,7 +37,8 @@ std::filesystem::path createExclusiveTemporaryFile(
 // Publishes a finished regular staging file on the same filesystem without
 // replacing any existing destination (including a dangling symlink).
 // The platform's data flush precedes publication. Linux also syncs the affected
-// directories; Windows retains MoveFileEx's write-through commit behavior.
+// directories. Darwin revalidates the staged inode, publishes with RENAME_EXCL
+// and syncs the affected directories. Windows uses MoveFileEx write-through.
 // File format/completeness validation belongs to the media service.
 //
 // Parent directories are trusted, resolved application paths. The final parent

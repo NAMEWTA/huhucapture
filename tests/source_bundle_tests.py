@@ -10,6 +10,7 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -98,7 +99,7 @@ class SourceBundleTests(unittest.TestCase):
         with mock.patch.object(os, "readlink", return_value=r"..\target"):
             self.assertEqual(bundle.read_source_link(path), "../target")
 
-    @unittest.skipIf(os.name == "nt", "Actual dpkg-source replay runs on Linux")
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Actual dpkg-source replay runs on Linux")
     def test_actual_debian_source_replays_packaging_patches_and_rejects_changed_archives(self):
         self.assertIsNotNone(shutil.which("dpkg-source"), "The Debian source contract requires real dpkg-source")
         source = self.root / "source-fixture-1.0"
@@ -800,7 +801,7 @@ class SourceBundleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unrecorded source change"):
             bundle.collect(path, self.root / "dirty")
 
-    @unittest.skipIf(os.name == "nt", "This actual C compiler/ELF byte-binding gate is for Linux")
+    @unittest.skipUnless(sys.platform.startswith("linux"), "This actual C compiler/ELF byte-binding gate is for Linux")
     def test_actual_compiled_output_must_match_source_receipt_and_final_inventory(self):
         compiler = shutil.which("cc")
         if not compiler:

@@ -1,6 +1,9 @@
 #include "app/RecordingController.h"
 #include "app/MediaWorkspace.h"
 #include "platform/WindowActivation.h"
+#ifdef Q_OS_MACOS
+#include "platform/macos/MacCapture.h"
+#endif
 #include "recording/FramePixels.h"
 #include "recording/PlatformRecording.h"
 #include "recording/RecordingSession.h"
@@ -31,8 +34,11 @@ rec::PixelRegion pixels(const QRect& region)
 { return {region.x(), region.y(), region.width(), region.height()}; }
 bool needsPermission(const cap::ActionRequest& selection)
 {
-    return QGuiApplication::platformName().startsWith(QStringLiteral("wayland"), Qt::CaseInsensitive) ||
+    return
+#ifdef Q_OS_LINUX
+        QGuiApplication::platformName().startsWith(QStringLiteral("wayland"), Qt::CaseInsensitive) ||
         qEnvironmentVariable("XDG_SESSION_TYPE").compare(QStringLiteral("wayland"), Qt::CaseInsensitive) == 0 ||
+#endif
         selection.coordinates != cap::CoordinateSpace::DesktopPixels || !selection.desktopRect;
 }
 // One transparent, input-free outline per verified screen. Only the outer
@@ -49,6 +55,9 @@ public:
         setAttribute(Qt::WA_TranslucentBackground);
         setAttribute(Qt::WA_TransparentForMouseEvents);
         setAttribute(Qt::WA_ShowWithoutActivating);
+#ifdef Q_OS_MACOS
+        setAttribute(Qt::WA_MacAlwaysShowToolWindow);
+#endif
         setObjectName(QStringLiteral("recordingOutline"));
         setScreen(binding.screen); setGeometry(binding.logicalGeometry.toAlignedRect());
         const auto first = cap::screenLocalFromSource(binding_, selection_.topLeft());
@@ -145,7 +154,12 @@ struct RecordingController::State {
         const auto add = [&](QWidget& widget, bool hidden) {
             auto* native = widget.windowHandle();
             if (!native || !native->handle()) return false;
-            snapshot->surfaces.push_back({static_cast<std::uintptr_t>(native->winId()),
+            auto id = static_cast<std::uintptr_t>(native->winId());
+#ifdef Q_OS_MACOS
+            id = Platform::MacOS::windowId(id);
+            if (!id) return false;
+#endif
+            snapshot->surfaces.push_back({id,
                 hidden ? Core::CaptureControlPlacement::Hidden :
                 native->property("huhuCaptureExcluded").toBool() ? Core::CaptureControlPlacement::Excluded :
                     Core::CaptureControlPlacement::Outside});
@@ -324,9 +338,13 @@ struct RecordingController::State {
     }
     void authorize(rec::BackendRequest request)
     {
-#ifdef Q_OS_WIN
+#ifndef Q_OS_LINUX
         Q_UNUSED(request);
+#ifdef Q_OS_MACOS
+        fail(QStringLiteral("This selection has no physical macOS desktop coordinates"));
+#else
         fail(QStringLiteral("This selection has no physical Windows desktop coordinates"));
+#endif
 #else
         waitingPermission = true; pending = request;
         screenCast = std::make_unique<cap::ScreenCastSource>();

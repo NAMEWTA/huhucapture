@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>huhucapture · macOS 长截图操作预览</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f4f6;color:#20262c;font:15px/1.6 system-ui;margin:0}
+main{max-width:850px;margin:5vh auto;padding:24px}h1{font-size:24px;margin:8px 0}p{margin:8px 0 16px}
+header,footer{color:#586674}section{display:grid;grid-template-columns:3fr 2fr;gap:22px;align-items:start;margin:20px 0}
+#source,aside{background:white;border-radius:12px;box-shadow:0 3px 20px #19304814}
+#source{height:380px;overflow-y:auto;outline:2px solid #207b73;scrollbar-gutter:stable}
+article{height:95px;border-bottom:1px solid #dde4e8;padding:16px 24px}article b{color:#197268}
+article div{height:7px;background:#e4e9ec;border-radius:5px;margin-top:10px}
+aside{padding:15px}aside p{min-height:72px;font-size:14px}button,select{font:inherit;border:1px solid #ccd4da;border-radius:7px;background:white;padding:5px 10px;color:inherit;cursor:pointer}
+button:hover:enabled{background:#e5eff4}button:disabled{opacity:.4;cursor:default}
+#begin:enabled{background:#166c64;color:white;border-color:#166c64}#actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:12px}
+progress{width:100%;accent-color:#166c64}output{display:block;min-height:2em;font-size:13px;color:#546470}footer{font-size:13px}
+@media(max-width:640px){section{grid-template-columns:1fr}#source{height:230px}aside p{min-height:0}}
+</style>
+<main>
+<header>huhucapture　/　macOS 操作预览　·　v1</header>
+<h1>从同一个选区开始滚动截图</h1>
+<p>下方用示例页面演示。更改模拟权限后，按住 Shift 点“开始”可试用自动滚动。</p>
+<label>模拟辅助功能权限 <select id="access"><option value="deny">未允许</option><option value="allow">已允许</option></select></label>
+<button id="reset">重新选择区域</button>
+<section>
+<div id="source" tabindex="0" aria-label="可滚动的测试页面"></div>
+<aside><strong>滚动截图</strong><p id="status" role="status"></p>
+<button id="begin">开始</button> <button id="stop">停止</button>
+<div id="actions"><button>钉图</button><button>复制</button><button>另存为</button><button id="close">关闭</button></div>
+</aside></section>
+<progress id="progress" value="0" max="1"></progress>
+<output id="log"></output>
+<footer>权限选择器和进度条只用于演示。此页不会读取屏幕、操作系统权限、写入剪贴板或保存文件。</footer>
+</main>
+<script>
+const element = id => document.getElementById(id)
+const area = element('source')
+const labels = ['设置页面','准备输入','确定选区','检查权限','手动滚动','连续采集','检查重叠','拼接图像','检查边缘','停止采集','预览结果','完成输出']
+area.innerHTML = labels.map((item,i)=>`<article><b>${String(i+1).padStart(2,'0')}</b>　${item}<div style="width:${80-i*3}%"></div></article>`).join('')
+let state, timer, furthest
+function render(mode, message) {
+  clearInterval(timer)
+  state = mode
+  element('status').textContent = message
+  const active = mode==='manual'||mode==='auto'
+  element('begin').disabled = active || mode==='closed'
+  element('stop').disabled = !active
+  element('access').disabled = active
+  for (const button of document.querySelectorAll('#actions button')) button.disabled = mode==='closed'
+  if(mode==='auto') timer=setInterval(()=>area.scrollBy(0,40),250)
+}
+function reset(){
+  area.scrollTop=0
+  furthest=0
+  element('progress').value=0
+  element('log').textContent='示例页面已就绪'
+  render('ready','点击开始后手动滚动，按住 Shift 点击开始可自动滚动（需辅助功能权限）。')
+}
+element('reset').onclick=reset
+element('begin').onclick=event=>{
+  if(event.shiftKey && element('access').value==='allow')
+    render('auto','正在截取。将鼠标移到其他窗口会暂停自动滚动。')
+  else render('manual',event.shiftKey?'自动滚动需要辅助功能权限。请手动滚动以继续。':'请手动滚动已授权的内容，截取完成后点击停止。')
+}
+area.onscroll=()=>{
+  if(!['manual','auto'].includes(state)) return
+  furthest=Math.max(furthest,area.scrollTop)
+  element('progress').value=furthest/(area.scrollHeight-area.clientHeight)
+  element('log').textContent='示例拼接范围已延长 '+Math.round(furthest)+' 像素'
+  if(furthest+area.clientHeight>=area.scrollHeight-1)render('done','已到达底部，完整图像已就绪。')
+}
+element('stop').onclick=()=>render('done','已停止，完整图像已就绪。')
+element('actions').onclick=event=>{
+  if(event.target.tagName!=='BUTTON')return
+  if(event.target.id==='close')render('closed','已关闭。点击“重新选择区域”再次体验。')
+  else render('done','演示完成。已选择“'+ event.target.textContent +'”，使用最后一张完整图像。')
+}
+reset()
+</script>
+</html>

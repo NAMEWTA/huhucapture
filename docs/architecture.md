@@ -2,7 +2,7 @@
 
 ## 共享应用
 
-唯一的程序入口是 [QtMain](../src/app/QtMain.cpp)，由 [DesktopApplication](../src/app/DesktopApplication.cpp) 装配窗口、采集、媒体、配置与更新服务。Windows 使用成熟的 Win32、DXGI、Media Foundation 和 WASAPI 后端。Linux 按会话提供 X11 或 Portal / PipeWire 适配。
+唯一的程序入口是 [QtMain](../src/app/QtMain.cpp)，由 [DesktopApplication](../src/app/DesktopApplication.cpp) 装配窗口、采集、媒体、配置与更新服务。Windows 使用成熟的 Win32、DXGI、Media Foundation 和 WASAPI 后端。Linux 按会话提供 X11 或 Portal / PipeWire 适配。Apple Silicon 使用 [macOS 平台适配器](macos.md) 接入 ScreenCaptureKit 和 VideoToolbox。
 
 新增能力先复用现有代码和平台组件。核心规则保持可独立验证；界面使用已有的事件模型协作。这不是要求所有类型都通过抽象接口通信，而是要求平台资源、业务规则和窗口交互各有明确所有者。
 
@@ -16,6 +16,8 @@
 | `src/editor` 与 `src/ui/qt` | 图形与备注的拥有关系、活动历史、焦点和编辑协作 |
 | `src/ui` | 托盘、设置、历史窗口、面板和工具条；发出操作意图，展示真实结果 |
 | `src/services` | 配置、语言、图像合成与导出、媒体归档、识别和更新；集中保存/复制契约 |
+| `src/platform/macos` | Cocoa 与 Quartz 映射、采集、音频、硬件编码和桌面服务 |
+| `src/platform/posix` | Linux 和 macOS 共享的文件、QR 字符转换与软件封面实现 |
 | `src/platform/windows` | Win32 / COM 资源封装与捕获适配；不管理具体窗口业务 |
 | `src/core` | 仅标准库的像素、几何、编号、历史、命名与版本规则；不依赖 Windows 或全局设置 |
 | `resources`、`lang` | 应用资源和内嵌的简体中文、英语 UTF-16 语言文件 |

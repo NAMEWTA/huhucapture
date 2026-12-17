@@ -8,8 +8,8 @@
 
 namespace HuhuCapture::Tests {
 
-// Generated fixture is painted by a real native QWidget and scrolled only by
-// the production Win32 SendInput/XTest adapter. It is not a fake frame provider.
+// The native QWidget paints this page after changes to its scroll offset.
+// Automatic mode relies exclusively on production OS wheel delivery.
 // Physical row/column colors make every retained output pixel independently
 // comparable to the displayed page without duplicating the stitch algorithm.
 class Page final : public QWidget {

@@ -56,6 +56,54 @@
         "BUILD_TESTING": "ON",
         "HUHUCAPTURE_BUILD_APP": "ON"
       }
+    },
+    {
+      "name": "qt-application-macos",
+      "inherits": "core",
+      "binaryDir": "${sourceDir}/artifacts/cmake/application-macos",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "cacheVariables": {
+        "CMAKE_OSX_ARCHITECTURES": "arm64",
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "15.0",
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "HUHUCAPTURE_BUILD_APP": "ON"
+      }
+    },
+    {
+      "name": "qt-application-macos-debug",
+      "inherits": "core",
+      "binaryDir": "${sourceDir}/artifacts/cmake/application-macos-debug",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "cacheVariables": {
+        "CMAKE_OSX_ARCHITECTURES": "arm64",
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "15.0",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "HUHUCAPTURE_BUILD_APP": "ON"
+      }
+    },
+    {
+      "name": "qt-application-macos-release",
+      "inherits": "core",
+      "binaryDir": "${sourceDir}/artifacts/cmake/application-macos-release",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "cacheVariables": {
+        "CMAKE_OSX_ARCHITECTURES": "arm64",
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "15.0",
+        "CMAKE_BUILD_TYPE": "Release",
+        "HUHUCAPTURE_BUILD_APP": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -76,6 +124,18 @@
       "name": "qt-application-windows",
       "configurePreset": "qt-application-windows",
       "configuration": "RelWithDebInfo"
+    },
+    {
+      "name": "qt-application-macos",
+      "configurePreset": "qt-application-macos"
+    },
+    {
+      "name": "qt-application-macos-debug",
+      "configurePreset": "qt-application-macos-debug"
+    },
+    {
+      "name": "qt-application-macos-release",
+      "configurePreset": "qt-application-macos-release"
     }
   ],
   "testPresets": [
@@ -119,6 +179,27 @@
       },
       "execution": {
         "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "qt-application-macos",
+      "configurePreset": "qt-application-macos",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "qt-application-macos-debug",
+      "configurePreset": "qt-application-macos-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "qt-application-macos-release",
+      "configurePreset": "qt-application-macos-release",
+      "output": {
+        "outputOnFailure": true
       }
     }
   ]

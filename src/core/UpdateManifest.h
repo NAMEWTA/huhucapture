@@ -217,6 +217,7 @@ bool validateBuildInfo(const View& object, const Identity& identity, const Selec
     }
     if (matches != 1) return false;
     const bool windows = policy.platform == "windows";
+    const bool mac = policy.platform == "macos";
     const auto prefixKey = View::comparisonPath(contentPrefix, windows);
     if (!prefixKey) return false;
     const auto files = object.value("files");
@@ -240,6 +241,15 @@ bool validateBuildInfo(const View& object, const Identity& identity, const Selec
         if (!updateInventoryPath(relative)) return false;
         const auto slash = relative.find_last_of('/');
         const auto leaf = relative.substr(slash == std::string_view::npos ? 0 : slash + 1);
+        if (mac) {
+            const auto base = identity.product + ".app/Contents/";
+            if (length) {
+                executable |= relative == base + "MacOS/" + identity.product;
+                qt |= relative == base + "Frameworks/QtCore.framework/Versions/A/QtCore";
+                platformPlugin |= relative == base + "PlugIns/platforms/libqcocoa.dylib";
+            }
+            continue;
+        }
         executable = executable || (length && leaf == (windows ? identity.product + ".exe" : identity.product));
         qt = qt || (length && (windows ? leaf == "Qt6Core.dll" :
             leaf == "libQt6Core.so" || leaf.starts_with("libQt6Core.so.")));
@@ -248,7 +258,7 @@ bool validateBuildInfo(const View& object, const Identity& identity, const Selec
             wayland = wayland || (leaf.starts_with("libqwayland") && leaf.ends_with(".so"));
         }
     }
-    return executable && qt && platformPlugin && (windows || wayland);
+    return executable && qt && platformPlugin && (mac || windows || wayland);
 }
 
 } // namespace HuhuCapture::Core::UpdateManifest

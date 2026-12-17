@@ -744,6 +744,10 @@ void EditorCanvas::keyPressEvent(QKeyEvent* event)
     }
     if (!interactionEnabled_ || editing_) { event->ignore(); return; }
     const bool control = event->modifiers().testFlag(::Qt::ControlModifier);
+#ifdef Q_OS_MACOS
+    if (event->matches(QKeySequence::Redo)) { redo(); event->accept(); return; }
+    if (event->key() == ::Qt::Key_Backspace) { deleteSelection(); event->accept(); return; }
+#endif
     if (control && event->key() == ::Qt::Key_Z) undo();
     else if (control && event->key() == ::Qt::Key_Y) redo();
     else if (control && event->key() == ::Qt::Key_C) emit outputRequested(OutputIntent::Clipboard);

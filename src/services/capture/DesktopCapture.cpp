@@ -15,6 +15,8 @@
 #include <QtConcurrent/QtConcurrentRun>
 #ifdef Q_OS_WIN
 #include <QtGui/qscreen_platform.h>
+#elif defined(Q_OS_MACOS)
+#include "platform/macos/MacCapture.h"
 #endif
 #include <algorithm>
 #include <stop_token>
@@ -36,6 +38,8 @@ QVector<ScreenAtRequest> currentScreens()
 #ifdef Q_OS_WIN
         if (auto* native = screen->nativeInterface<QNativeInterface::QWindowsScreen>())
             value.nativeHandle = reinterpret_cast<quintptr>(native->handle());
+#elif defined(Q_OS_MACOS)
+        value.nativeHandle = Platform::MacOS::displayId(screen);
 #endif
         result.push_back(std::move(value));
     }
@@ -55,6 +59,9 @@ Failure bindNative(const Platform::NativeSnapshot& native, const QVector<ScreenA
         const auto* current = old.screen->nativeInterface<QNativeInterface::QWindowsScreen>();
         if (!current || !old.nativeHandle || reinterpret_cast<quintptr>(current->handle()) != old.nativeHandle)
             return {Failure::Code::SourceChanged, 0, QStringLiteral("The native Windows monitor identity changed during capture")};
+#elif defined(Q_OS_MACOS)
+        if (!old.nativeHandle || Platform::MacOS::displayId(old.screen) != old.nativeHandle)
+            return {Failure::Code::SourceChanged, 0, QStringLiteral("The native macOS display changed during capture")};
 #endif
     }
     Snapshot result;
@@ -65,7 +72,7 @@ Failure bindNative(const Platform::NativeSnapshot& native, const QVector<ScreenA
     QSet<quintptr> bound;
     for (const auto& screen : requested) {
         const auto found = std::find_if(native.screens.begin(), native.screens.end(), [&](const auto& candidate) {
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
             return candidate.nativeHandle && candidate.nativeHandle == screen.nativeHandle;
 #else
             return candidate.id == screen.name;
@@ -92,6 +99,13 @@ Failure bindNative(const Platform::NativeSnapshot& native, const QVector<ScreenA
     }
     output = std::move(result); return {};
 }
+#ifdef Q_OS_MACOS
+Capability macCaptureCapability()
+{
+    return Platform::MacOS::screenCaptureAuthorized() ? Capability{CapabilityState::Available, {}} :
+        Capability{CapabilityState::RequiresPermission, QStringLiteral("macOS screen recording permission is required")};
+}
+#endif
 struct ReadResult { Snapshot snapshot; Failure failure; };
 }
 
@@ -148,6 +162,11 @@ void DesktopCapture::initialize()
 #ifdef Q_OS_WIN
     state_->capability = qpa == QStringLiteral("windows") ? Capability{CapabilityState::Available, {}} :
         Capability{CapabilityState::Unavailable, QStringLiteral("Windows desktop capture requires the native Windows platform plugin")};
+#elif defined(Q_OS_MACOS)
+    if (qpa != QStringLiteral("cocoa"))
+        state_->capability = {CapabilityState::Unavailable, QStringLiteral("macOS desktop capture requires the Cocoa platform plugin")};
+    else
+        state_->capability = macCaptureCapability();
 #else
     const bool wayland = qpa.startsWith(QStringLiteral("wayland")) ||
         qEnvironmentVariable("XDG_SESSION_TYPE").compare(QStringLiteral("wayland"), ::Qt::CaseInsensitive) == 0 ||
@@ -232,6 +251,10 @@ Capability DesktopCapture::capability() const
 {
     if (state_->busy()) return {CapabilityState::Busy, QStringLiteral("A screenshot request is already active")};
     if (state_->initializing) return {CapabilityState::Busy, QStringLiteral("Desktop capabilities are being discovered")};
+#ifdef Q_OS_MACOS
+    // Settings may change while a resident tray process remains alive.
+    if (state_->capability.canRequest()) return macCaptureCapability();
+#endif
     return state_->capability;
 }
 bool DesktopCapture::busy() const noexcept { return state_->busy(); }

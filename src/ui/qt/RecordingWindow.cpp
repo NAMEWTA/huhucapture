@@ -57,6 +57,9 @@ RecordingWindow::RecordingWindow(QWidget* parent)
     : QWidget(parent, ::Qt::Tool | ::Qt::FramelessWindowHint | ::Qt::WindowStaysOnTopHint),
       state_(std::make_unique<State>())
 {
+#ifdef Q_OS_MACOS
+    setAttribute(::Qt::WA_MacAlwaysShowToolWindow);
+#endif
     setObjectName(QStringLiteral("recordingWindow"));
     setFocusPolicy(::Qt::StrongFocus);
     DesktopTheme::apply(this);

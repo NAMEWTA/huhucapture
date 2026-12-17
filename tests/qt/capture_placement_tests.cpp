@@ -5,6 +5,8 @@
 #include <QApplication>
 #include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
+#include <QToolButton>
 #include <QWindow>
 #include <limits>
 #include <iostream>
@@ -35,6 +37,7 @@ capture::ActionRequest desktopRequest(QScreen* screen, QPoint logical)
     result.image = QImage(result.sourceRect.size(), QImage::Format_ARGB32); result.image.fill(Qt::blue);
     return result;
 }
+void drawingToolbars(ui::EditorWindow& editor, const QImage& source);
 void placement()
 {
     auto* screen = QGuiApplication::primaryScreen(); require(screen, "The Qt platform provides an actual screen");
@@ -53,6 +56,7 @@ void placement()
     settle();
     require(editor.canvas()->mapToGlobal(QPoint()) == point, "Initial image origin follows the per-monitor source binding");
     require(editor.canvas()->zoom() == 1, "Initial refit recovers from an earlier primary-screen fit when the image fits");
+    drawingToolbars(editor, request.image);
     editor.move(point + QPoint(30, 40)); editor.canvas()->setZoom(.5); settle();
     const auto moved = editor.pos();
     require(!editor.applyInitialPlacement(screen, point) && editor.pos() == moved && editor.canvas()->zoom() == .5,
@@ -132,6 +136,42 @@ void requireCompactEditor(ui::EditorWindow& editor, const QImage& source)
         "Fitting the window preserves all captured pixels and exports no surrounding chrome");
 }
 
+void drawingToolbars(ui::EditorWindow& editor, const QImage& source)
+{
+    auto* rectangle = editor.findChild<QToolButton*>(QStringLiteral("tool.rect"));
+    auto* mosaic = editor.findChild<QToolButton*>(QStringLiteral("tool.mosaic"));
+    const auto* main = editor.findChild<QWidget*>(QStringLiteral("editorMainToolbar"));
+    const auto* style = editor.findChild<QWidget*>(QStringLiteral("editorStyleToolbar"));
+    const auto* scroll = editor.findChild<QScrollArea*>(QStringLiteral("editorScrollArea"));
+    require(rectangle && mosaic && main && style && scroll, "Use the actual editor tool selectors");
+    const auto original = editor.geometry();
+    const auto image = editor.canvas()->geometry();
+    const auto origin = editor.canvas()->mapToGlobal(QPoint());
+    const auto zoom = editor.canvas()->zoom();
+    for (auto* button : {rectangle, mosaic, rectangle}) {
+        button->click();
+        settle();
+        requireCompactEditor(editor, source);
+        require(style->isVisible() && style->y() == main->geometry().bottom() + 3 &&
+            editor.height() == original.height() + style->height() + 2,
+            "The style toolbar expands below the main toolbar and releases unused wrapped rows");
+        require(editor.canvas()->mapToGlobal(QPoint()) == origin && editor.canvas()->geometry() == image &&
+            editor.canvas()->zoom() == zoom && !scroll->horizontalScrollBar()->maximum() &&
+            !scroll->verticalScrollBar()->maximum(), "Drawing tools never squeeze or scroll a fitting image");
+    }
+    rectangle->click(); settle();
+    require(style->isHidden() && editor.geometry() == original, "Deselecting a tool restores the compact editor");
+    const auto work = editor.screen()->availableGeometry();
+    editor.move(original.left(), work.bottom() - editor.height() + 1);
+    settle();
+    rectangle->click(); settle();
+    requireCompactEditor(editor, source);
+    require(work.contains(editor.frameGeometry()) && editor.canvas()->zoom() == zoom,
+        "At the bottom of the display the complete editor moves up to keep the toolbar reachable");
+    rectangle->click(); settle();
+    editor.move(original.topLeft()); settle();
+}
+
 void mixedDpi()
 {
     const auto* normal = QGuiApplication::primaryScreen();
@@ -149,6 +189,7 @@ void mixedDpi()
     require(editor.screen() == scaled && editor.canvas()->size() == QSize(692, 600),
         "The canvas changes to the 125% screen's DIP extent on show without a capture anchor");
     requireCompactEditor(editor, source);
+    drawingToolbars(editor, source);
 
     editor.windowHandle()->setScreen(QGuiApplication::primaryScreen());
     editor.move(normal->availableGeometry().topLeft() + QPoint(20, 20));
@@ -165,6 +206,17 @@ void mixedDpi()
     const auto* scroll = editor.findChild<QScrollArea*>(QStringLiteral("editorScrollArea"));
     require(editor.canvas()->zoom() == 2 && editor.canvas()->width() > scroll->viewport()->width(),
         "A DPI change keeps explicit zoom and a scrollable viewport");
+
+    scroll->horizontalScrollBar()->setValue(100);
+    scroll->verticalScrollBar()->setValue(120);
+    const auto offset = scroll->widget()->pos();
+    const auto viewport = scroll->viewport()->size();
+    editor.canvas()->setTool(ui::EditorTool::Text);
+    settle();
+    require(editor.canvas()->zoom() == 2 && scroll->widget()->pos() == offset &&
+        scroll->viewport()->size() == viewport,
+        "Showing text options preserves explicit zoom, viewport and its scroll offsets");
+    editor.hide();
 
     ui::EditorWindow pin;
     QImage small(100, 80, QImage::Format_ARGB32);
@@ -186,6 +238,21 @@ void mixedDpi()
     pin.canvas()->setPureImageMode(false);
     settle();
     requireCompactEditor(pin, small);
+    drawingToolbars(pin, small);
+
+    ui::EditorWindow large;
+    QImage tall(770, normal->availableGeometry().height(), QImage::Format_ARGB32);
+    tall.fill(Qt::blue);
+    require(!large.loadImage(tall), "Load a screen-height image");
+    large.show(); settle();
+    const auto fit = large.canvas()->zoom();
+    large.canvas()->setTool(ui::EditorTool::Arrow); settle();
+    requireCompactEditor(large, tall);
+    require(large.canvas()->zoom() < fit && large.height() <= normal->availableGeometry().height(),
+        "When both toolbars cannot fit at the original zoom, fit the full image to the work area");
+    large.canvas()->setTool(ui::EditorTool::None); settle();
+    requireCompactEditor(large, tall);
+    require(qFuzzyCompare(large.canvas()->zoom(), fit), "Closing options restores the previous fit");
 }
 }
 int main(int argc, char** argv)

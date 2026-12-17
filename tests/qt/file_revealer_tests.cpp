@@ -318,7 +318,7 @@ int main(int argc, char** argv)
             "a changed file is rejected before the file manager sees its path");
         std::cout << "PASS asynchronous file-manager preconditions and actual stale-file protection\n";
         if (!app.arguments().contains(QStringLiteral("--real-desktop"))) {
-            std::cout << "Real Explorer/FileManager1/GIO launch was not requested by this validation mode\n"; return 0;
+            std::cout << "Real file-manager launch was not requested by this validation mode\n"; return 0;
         }
         // This opt-in mode calls the actual desktop file manager. No D-Bus
         // service, shell launch, response, or URI is simulated by the test.

@@ -14,7 +14,7 @@ namespace HuhuCapture::Core {
 // package hash is bound to build-info; full payload/installation verification
 // remains a separate release gate. Reader returns bytes read at an offset.
 template<class Reader>
-bool updatePackageHeader(UpdatePackageKind kind, Reader read)
+bool updatePackageHeader(UpdatePackageKind kind, Reader read, std::uint64_t size = 0)
 {
     std::array<std::uint8_t, 96> prefix{};
     const auto length = read(0, std::span(prefix));
@@ -24,6 +24,14 @@ bool updatePackageHeader(UpdatePackageKind kind, Reader read)
         return static_cast<std::uint16_t>(data[0] | (std::uint16_t{data[1]} << 8));
     };
     switch (kind) {
+    case UpdatePackageKind::MacDmg: {
+        // UDIF has a big-endian koly trailer at EOF, not a fixed prefix.
+        if (size <= 512) return false;
+        std::array<std::uint8_t, 512> trailer{};
+        constexpr std::array<std::uint8_t, 12> signature{'k', 'o', 'l', 'y', 0, 0, 0, 4, 0, 0, 2, 0};
+        return read(size - trailer.size(), std::span(trailer)) == trailer.size() &&
+            std::equal(signature.begin(), signature.end(), trailer.begin());
+    }
     case UpdatePackageKind::WindowsPortableZip:
         return bytes.starts_with(std::string_view("PK\x03\x04", 4));
     case UpdatePackageKind::LinuxDeb: {

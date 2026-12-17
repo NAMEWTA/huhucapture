@@ -110,7 +110,9 @@ DEB、AppImage、Windows installer、portable ZIP 只选择自己的包。APPIMA
 | linux | amd64 | deb | `huhucapture-vX.Y.Z-linux-amd64.deb` | 1 GiB |
 | linux | amd64 | appimage | `huhucapture-vX.Y.Z-linux-amd64.AppImage` | 2 GiB |
 
-latest API 和 release manifest 各最多 1 MiB，平台 build-info 最多 8 MiB；API 最多 128 项资产，manifest 最多 16 项安装形态，build-info 最多 128 项依赖、8192 个文件和 16 项包。包正文以 64 KiB 分块读写，网络应答读缓冲区为 256 KiB。各请求空闲超时 30 秒；单个元数据请求总时限 30 秒，单个包请求总时限一小时，跳转同样受五次上限限制。
+latest API 和 release manifest 各最多 1 MiB，平台 build-info 最多 8 MiB；API 最多 128 项资产，manifest 最多 16 项安装形态，build-info 最多 128 项依赖、8192 个文件和 16 项包。包正文以 64 KiB 分块读写，网络应答读缓冲区为 256 KiB。元数据和包请求的空闲超时分别为 12 秒和 30 秒；单个元数据请求总时限 30 秒，单个包请求总时限一小时，跳转同样受五次上限限制。
+
+每个阶段遇到临时网络错误或可重试的服务错误时，最多从规范 URL 重试两次，共享原时限和跳转上限。元数据重新获取。包正文只在本次任务持有的临时文件上请求剩余范围。206 必须准确返回完整后缀，200 则清空文件并重算摘要。证书校验、来源、长度和摘要检查失败时终止。Apple Silicon 开发版仅在有效的其他平台发行清单缺少对应包时显示无包提示，损坏或身份错误的清单仍报错。
 
 `build-info-windows-x64.json` 或 `build-info-linux-amd64.json`：
 
@@ -166,7 +168,7 @@ UI 保留 `Cancelled` 和 `DurabilityUnknown` 的不同语义，不把取消显�
 
 ## Windows 便携版原地更新
 
-从 v0.0.7 开始，带便携安装标记和随包助手的 Windows x64 程序，在设置的关于页显示「更新并重启」。包形态以实际执行目录为准。`--portable-dir` 仅决定配置路径。普通的下载按钮继续支持保存同版本完整包。后台检查的提示仍只请求下载。
+带便携安装标记和随包助手的 Windows x64 程序，在设置的关于页显示「更新并重启」。包形态以实际执行目录为准。`--portable-dir` 仅决定配置路径。普通的下载按钮继续支持保存同版本完整包。后台检查的提示仍只请求下载。
 
 「更新并重启」要求目标稳定版本严格递增。后台继续通过固定 GitHub 来源验证新资产，并以本机版本的正式标签读取旧包的可信文件库存。它独占读取已提交的 ZIP，重新核对长度和 SHA-256，再使用锁定 Qt SDK 的 ZIP 读取器对照新包库存。程序和助手须是 Windows x64 可执行文件，安装标记须匹配新版。更新支持短路径的本机 NTFS 便携目录。应用目录和受管理路径的组成目录须为本地普通目录。错误时继续保留已下载的原始 ZIP。
 

@@ -25,6 +25,9 @@
 #include "services/media/Mp4Encoder.h"
 #include "core/PixelBuffer.h"
 #include "platform/FileOutput.h"
+#ifdef __APPLE__
+#include "platform/macos/MacRecordingVideo.h"
+#endif
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -91,6 +94,9 @@ struct Mp4Encoder::State {
     Core::MediaTime lastVideoTime{};
     int firstIoError{};
     bool opened{}, finished{};
+#ifdef __APPLE__
+    Platform::MacOS::MacRecordingVideo hardware;
+#endif
 
     State(Mp4EncoderOptions values, Platform::FileHandle writer)
         : options(values), file(std::move(writer))
@@ -211,17 +217,8 @@ struct Mp4Encoder::State {
         return true;
     }
 
-    bool open(const Core::FrameFormat& format) noexcept
+    void configureVideo(const Core::FrameFormat& format) noexcept
     {
-        if (opened) return true;
-        const auto* codec = avcodec_find_encoder_by_name("libx264");
-        if (!codec) return fail(RecordingStage::Prepare, AVERROR_ENCODER_NOT_FOUND);
-        if (!checked(avformat_alloc_output_context2(&container, nullptr, "mp4", nullptr), RecordingStage::Prepare)) return false;
-        video = avcodec_alloc_context3(codec);
-        videoStream = avformat_new_stream(container, nullptr);
-        videoFrame = av_frame_alloc();
-        packet = av_packet_alloc();
-        if (!video || !videoStream || !videoFrame || !packet) return fail(RecordingStage::Prepare, AVERROR(ENOMEM));
         video->width = options.width; video->height = options.height;
         video->pix_fmt = AV_PIX_FMT_YUV420P;
         video->time_base = mediaTimeBase;
@@ -236,12 +233,48 @@ struct Mp4Encoder::State {
         video->color_range = AVCOL_RANGE_MPEG;
         video->flags |= AV_CODEC_FLAG_FRAME_DURATION;
         if (container->oformat->flags & AVFMT_GLOBALHEADER) video->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+    }
+    bool openVideo(const Core::FrameFormat& format) noexcept
+    {
+#ifdef __APPLE__
+        if (options.preferHardware) {
+            if (const auto* codec = avcodec_find_encoder_by_name("h264_videotoolbox")) {
+                video = avcodec_alloc_context3(codec);
+                if (video) {
+                    configureVideo(format);
+                    if (hardware.open(video, videoFrame)) {
+                        statistics.hardware = true;
+                        return true;
+                    }
+                    av_frame_unref(videoFrame);
+                    avcodec_free_context(&video);
+                }
+            }
+        }
+#endif
+        const auto* codec = avcodec_find_encoder_by_name("libx264");
+        if (!codec) return fail(RecordingStage::Prepare, AVERROR_ENCODER_NOT_FOUND);
+        video = avcodec_alloc_context3(codec);
+        if (!video) return fail(RecordingStage::Prepare, AVERROR(ENOMEM));
+        configureVideo(format);
         // Actual fixed libx264 options, not a made-up quality abstraction. The
         // production performance/size comparison remains a separate gate.
         if (!checked(av_opt_set(video->priv_data, "preset", "veryfast", 0), RecordingStage::Prepare) ||
             !checked(av_opt_set_double(video->priv_data, "crf", 18, 0), RecordingStage::Prepare) ||
             !checked(av_opt_set_int(video->priv_data, "rc-lookahead", 10, 0), RecordingStage::Prepare) ||
             !checked(avcodec_open2(video, codec, nullptr), RecordingStage::Prepare)) return false;
+        return true;
+    }
+
+    bool open(const Core::FrameFormat& format) noexcept
+    {
+        if (opened) return true;
+        if (!checked(avformat_alloc_output_context2(&container, nullptr, "mp4", nullptr), RecordingStage::Prepare)) return false;
+        videoStream = avformat_new_stream(container, nullptr);
+        videoFrame = av_frame_alloc();
+        packet = av_packet_alloc();
+        if (!videoStream || !videoFrame || !packet) return fail(RecordingStage::Prepare, AVERROR(ENOMEM));
+        if (!openVideo(format)) return false;
         videoStream->time_base = mediaTimeBase;
         videoStream->avg_frame_rate = video->framerate;
         if (!checked(avcodec_parameters_from_context(videoStream->codecpar, video), RecordingStage::Prepare)) return false;
@@ -251,7 +284,8 @@ struct Mp4Encoder::State {
         videoFrame->color_trc = video->color_trc;
         videoFrame->colorspace = video->colorspace;
         videoFrame->color_range = video->color_range;
-        if (!checked(av_frame_get_buffer(videoFrame, 32), RecordingStage::Prepare) || !openAudio()) return false;
+        if (!statistics.hardware && !checked(av_frame_get_buffer(videoFrame, 32), RecordingStage::Prepare)) return false;
+        if (!openAudio()) return false;
         constexpr int bufferSize = 32768;
         auto* buffer = static_cast<std::uint8_t*>(av_malloc(bufferSize));
         if (!buffer) return fail(RecordingStage::Prepare, AVERROR(ENOMEM));
@@ -281,6 +315,12 @@ struct Mp4Encoder::State {
             if (status == AVERROR_EOF) return true;
             if (status == AVERROR(EAGAIN)) return !draining || fail(stage, AVERROR_BUG);
             if (!checked(status, stage)) return false;
+#ifdef __APPLE__
+            if (codec == video && statistics.hardware && !hardware.restore(*packet)) {
+                av_packet_unref(packet);
+                return fail(stage, AVERROR_INVALIDDATA);
+            }
+#endif
             av_packet_rescale_ts(packet, codec->time_base, stream->time_base);
             packet->stream_index = stream->index;
             const auto written = av_interleaved_write_frame(container, packet);
@@ -301,7 +341,12 @@ struct Mp4Encoder::State {
         }
         if (status == AVERROR_EOF && !frame) return true;
         if (!checked(status, stage)) return false;
-        if (frame && codec == video) ++result.framesWritten;
+        if (frame && codec == video) {
+            ++result.framesWritten;
+#ifdef __APPLE__
+            if (statistics.hardware && !hardware.remember(*frame)) return fail(stage, AVERROR(ENOBUFS));
+#endif
+        }
         return receive(codec, stream, frame == nullptr, packets, stage);
     }
 
@@ -320,18 +365,28 @@ struct Mp4Encoder::State {
     {
         if (!open(format)) return false;
         if (transfer(format) != video->color_trc) return fail(RecordingStage::Encode, AVERROR(ENOSYS));
+        AVFrame* destination = videoFrame;
+#ifdef __APPLE__
+        if (statistics.hardware) {
+            destination = hardware.map(video, videoFrame);
+            if (!destination) return fail(RecordingStage::Encode, AVERROR_EXTERNAL);
+        } else
+#endif
         if (!checked(av_frame_make_writable(videoFrame), RecordingStage::Encode)) return false;
         scaler = sws_getCachedContext(scaler, options.width, options.height,
             format.pixelFormat == Core::FramePixelFormat::Bgra8 ? AV_PIX_FMT_BGRA : AV_PIX_FMT_RGBA,
-            options.width, options.height, video->pix_fmt, SWS_BILINEAR, nullptr, nullptr, nullptr);
+            options.width, options.height, static_cast<AVPixelFormat>(destination->format), SWS_BILINEAR, nullptr, nullptr, nullptr);
         if (!scaler) return fail(RecordingStage::Encode, AVERROR(ENOMEM));
         const auto* coefficients = sws_getCoefficients(SWS_CS_ITU709);
         if (!checked(sws_setColorspaceDetails(scaler, coefficients, 1, coefficients, 0, 0, 1 << 16, 1 << 16),
                 RecordingStage::Encode)) return false;
         const std::uint8_t* source[]{firstRow, nullptr, nullptr, nullptr};
         const int strides[]{stride, 0, 0, 0};
-        if (sws_scale(scaler, source, strides, 0, options.height, videoFrame->data, videoFrame->linesize) != options.height)
-            return fail(RecordingStage::Encode, AVERROR(EIO));
+        const auto rows = sws_scale(scaler, source, strides, 0, options.height, destination->data, destination->linesize);
+#ifdef __APPLE__
+        if (statistics.hardware) hardware.unmap();
+#endif
+        if (rows != options.height) return fail(RecordingStage::Encode, AVERROR(EIO));
         videoFrame->pts = time.count();
         videoFrame->duration = duration.count();
         if (!submit(video, videoStream, videoFrame, statistics.videoPackets, RecordingStage::Encode)) return false;
@@ -406,6 +461,9 @@ struct Mp4Encoder::State {
             // Always attempt both real encoder drains and the container trailer
             // after an input failure; successful cleanup never clears firstError.
             complete = submit(video, videoStream, nullptr, statistics.videoPackets, RecordingStage::Finalize) && complete;
+#ifdef __APPLE__
+            if (statistics.hardware && !hardware.drained()) complete = fail(RecordingStage::Finalize, AVERROR_INVALIDDATA);
+#endif
             if (audio) complete = submit(audio, audioStream, nullptr, statistics.audioPackets, RecordingStage::Finalize) && complete;
             complete = checked(av_write_trailer(container), RecordingStage::Finalize) && complete;
         }

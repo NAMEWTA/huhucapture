@@ -112,6 +112,34 @@ bool selectPackage(const QByteArray& bytes, const Release& release, PackageKind 
     return true;
 }
 
+bool lacksMacPackage(const QByteArray& bytes, const Release& release)
+{
+    JsonView object;
+    if (!document(bytes, maximumMetadataBytes, object)) return false;
+    const auto assets = object.value("assets");
+    if (!assets.isArray() || !assets.count() || assets.count() > 16) return false;
+    const auto repo = identity();
+    const auto source = toCore(release);
+    if (source.assets.contains(Policy::packageName(repo, source.tag, PackageKind::MacDmg)) ||
+        source.assets.contains("build-info-macos-arm64.json")) return false;
+    for (std::size_t i = 0; i < assets.count(); ++i) {
+        const auto item = assets.at(i);
+        const auto kind = item.value("packageKind").string();
+        bool verified = false;
+        for (auto other : {PackageKind::WindowsInstaller, PackageKind::WindowsPortableZip,
+                           PackageKind::LinuxDeb, PackageKind::LinuxAppImage}) {
+            const auto policy = Core::updatePackagePolicy(other);
+            if (kind != policy.kind || item.value("platform").string() != policy.platform ||
+                item.value("architecture").string() != policy.architecture) continue;
+            Policy::Selection selection;
+            verified = Policy::selectPackage(object, repo, source, other, selection);
+            break;
+        }
+        if (!verified) return false;
+    }
+    return true;
+}
+
 bool validateBuildInfo(const QByteArray& bytes, const Selection& selected)
 {
     JsonView object;

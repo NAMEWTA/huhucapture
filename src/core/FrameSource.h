@@ -7,7 +7,7 @@
 
 namespace HuhuCapture::Core {
 
-enum class FrameSourceKind { DesktopDuplication, Gdi, PipeWire, X11 };
+enum class FrameSourceKind { DesktopDuplication, Gdi, PipeWire, X11, ScreenCaptureKit };
 enum class FrameReadStatus { Frame, Idle, Paused, Stopped, Failed };
 struct FrameRead {
     FrameReadStatus status{FrameReadStatus::Failed};

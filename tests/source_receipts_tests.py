@@ -123,7 +123,7 @@ class SourceReceiptsTests(unittest.TestCase):
             [{'path': 'actual.bin', 'originalPath': str(output), **receipts['identity'](output)}], destination, inputs)
         self.assertEqual(bound['sourceTreeSha256'], producer.source_hash)
 
-    @unittest.skipIf(os.name == 'nt', 'Requires actual Linux CPack and dpkg-deb')
+    @unittest.skipUnless(sys.platform.startswith("linux"), 'Requires actual Linux CPack and dpkg-deb')
     def test_deb_control_metadata_is_bound_to_the_original_cpack_artifact(self):
         stage = self.root / 'deb-stage'
         artifacts = stage / 'artifacts'
@@ -217,7 +217,7 @@ install(PROGRAMS ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} DESTINATION . CONFIGURATIO
         with self.assertRaisesRegex(ValueError, 'differs from the original Microsoft file'):
             helper['report'](selection, meta, self.prefix)
 
-    @unittest.skipIf(os.name == 'nt', 'Actual cc/ELF compilation is a Linux producer gate')
+    @unittest.skipUnless(sys.platform.startswith("linux"), 'Actual cc/ELF compilation is a Linux producer gate')
     def test_real_compile_binds_checked_source_actual_commands_and_only_new_outputs(self):
         compiler = shutil.which('cc')
         if not compiler:
@@ -348,7 +348,7 @@ install(PROGRAMS ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} DESTINATION . CONFIGURATIO
         self.assertEqual(record['exitCode'], 0)
         self.assertEqual(environment['PATH'], expected)
 
-    @unittest.skipIf(os.name == 'nt', 'The actual cc/objcopy source ancestry chain runs on Linux')
+    @unittest.skipUnless(sys.platform.startswith("linux"), 'The actual cc/objcopy source ancestry chain runs on Linux')
     def test_real_compilation_copy_objcopy_chain_retains_original_receipt_and_rejects_unrecorded_bytes(self):
         for tool in ('cc', 'objcopy'):
             self.assertIsNotNone(shutil.which(tool), 'The real transformation chain requires ' + tool)
@@ -542,7 +542,7 @@ install(PROGRAMS ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} DESTINATION . CONFIGURATIO
                 'transforms': transforms, 'collector': collector, 'producer': producer, 'plan': plan,
                 'original': original, 'target': 'appimage/usr/bin/probe', 'compileCommand': compile_command}
 
-    @unittest.skipIf(os.name == 'nt', 'Actual linuxdeploy/patchelf/ELF capture runs on Linux')
+    @unittest.skipUnless(sys.platform.startswith("linux"), 'Actual linuxdeploy/patchelf/ELF capture runs on Linux')
     def test_first_observed_linuxdeploy_input_requires_one_original_producer_and_every_real_step(self):
         result = self.recorded_linuxdeploy()
         stage, files, observed = result['stage'], result['files'], result['observed']
@@ -635,7 +635,7 @@ install(PROGRAMS ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} DESTINATION . CONFIGURATIO
         with self.assertRaisesRegex(ValueError, 'successful locked-image deployment command'):
             transforms.validate(stage, changed_range, result['recorded'], bundle)
 
-    @unittest.skipIf(os.name == 'nt', 'Actual linuxdeploy/patchelf/ELF capture runs on Linux')
+    @unittest.skipUnless(sys.platform.startswith("linux"), 'Actual linuxdeploy/patchelf/ELF capture runs on Linux')
     def test_observed_input_cannot_restart_after_an_actual_unrecorded_replacement(self):
         result = self.recorded_linuxdeploy(break_chain=True)
         observed, target, transforms = result['observed'], result['target'], result['transforms']

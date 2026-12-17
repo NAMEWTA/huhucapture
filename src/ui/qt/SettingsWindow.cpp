@@ -177,7 +177,12 @@ QString normalKeyName(::Qt::Key key, bool keypad)
     if (key >= ::Qt::Key_A && key <= ::Qt::Key_Z) return QString(QChar(static_cast<char16_t>(key)));
     if (key >= ::Qt::Key_0 && key <= ::Qt::Key_9)
         return (keypad ? QStringLiteral("Num") : QString()) + QChar(static_cast<char16_t>(key));
-    if (key >= ::Qt::Key_F1 && key <= ::Qt::Key_F12) return QStringLiteral("F%1").arg(key - ::Qt::Key_F1 + 1);
+#ifdef Q_OS_MACOS
+    constexpr auto lastFunction = ::Qt::Key_F20;
+#else
+    constexpr auto lastFunction = ::Qt::Key_F12;
+#endif
+    if (key >= ::Qt::Key_F1 && key <= lastFunction) return QStringLiteral("F%1").arg(key - ::Qt::Key_F1 + 1);
     switch (key) {
     case ::Qt::Key_Up: return QStringLiteral("Up");
     case ::Qt::Key_Down: return QStringLiteral("Down");
@@ -251,6 +256,7 @@ struct SettingsWindow::State {
     LanguageChoice* language{};
     ShortcutRecorder* recorder{};
     Theme::ElidingLabel* archivePath{};
+    QLabel* startupDescription{};
     QLabel *footer{}, *archiveDescription{}, *shortcutDescription{}, *shortcutHint{}, *status{}, *standardLanguageNote{};
     QLineEdit* shortcutCommand{};
 };
@@ -320,7 +326,9 @@ void SettingsWindow::makeGeneral()
     auto* startup = new QWidget(preferences); startup->setMinimumHeight(56); auto* row = new QHBoxLayout(startup);
     row->setContentsMargins(0, 0, 0, 0); row->setSpacing(12);
     auto* copy = new QWidget(startup); auto* labels = new QVBoxLayout(copy); labels->setContentsMargins(0, 0, 0, 0); labels->setSpacing(0);
-    labels->addWidget(localizedLabel(copy, u"setting.autoStart")); labels->addWidget(localizedLabel(copy, u"setting.autoStartDescription", 12, true));
+    labels->addWidget(localizedLabel(copy, u"setting.autoStart"));
+    state_->startupDescription = localizedLabel(copy, u"setting.autoStartDescription", 12, true);
+    labels->addWidget(state_->startupDescription);
     row->addWidget(copy, 1); state_->autoStart = new ToggleSwitch(startup); state_->autoStart->setObjectName(QStringLiteral("settingsAutoStart"));
     row->addWidget(state_->autoStart); contents->addWidget(startup); contents->addWidget(Theme::divider(preferences));
     auto* language = new QWidget(preferences); language->setMinimumHeight(48); auto* languageRow = new QHBoxLayout(language);
@@ -363,7 +371,11 @@ void SettingsWindow::makeShortcut()
 {
     state_->shortcut = new QWidget; state_->shortcut->setObjectName(QStringLiteral("settingsShortcutPage"));
     auto* layout = new QVBoxLayout(state_->shortcut); layout->setContentsMargins(0, 0, 0, 0); layout->setSpacing(0);
+#ifdef Q_OS_MACOS
+    state_->shortcutDescription = heading(layout, state_->shortcut, u"setting.shortcut", u"shortcut.macDescription");
+#else
     state_->shortcutDescription = heading(layout, state_->shortcut, u"setting.shortcut", u"shortcut.description");
+#endif
     auto* card = Theme::card(state_->shortcut); auto* row = new QHBoxLayout(card); row->setContentsMargins(18, 12, 18, 12); row->setSpacing(12);
     row->addWidget(localizedLabel(card, u"shortcut.cap"), 1);
     state_->shortcutControls = new QStackedWidget(card); state_->shortcutControls->setFixedSize(180, 32);
@@ -449,6 +461,12 @@ void SettingsWindow::refreshValues()
     const auto& snapshot = state_->snapshot;
     const QSignalBlocker startup(state_->autoStart); state_->autoStart->setChecked(snapshot.autoStart);
     state_->autoStart->setToolTip(snapshot.autoStartUnavailableReason);
+#ifdef Q_OS_MACOS
+    // Approval may need to be completed outside this window. A disabled
+    // switch alone cannot explain which step to take in System Settings.
+    state_->startupDescription->setText(snapshot.autoStartUnavailableReason.isEmpty() ?
+        translated(u"setting.autoStartDescription") : snapshot.autoStartUnavailableReason);
+#endif
     state_->language->hidePopup();
     const QSignalBlocker language(state_->language); state_->language->clear();
     QStringList added;

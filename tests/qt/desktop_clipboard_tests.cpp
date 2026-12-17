@@ -26,6 +26,11 @@
 #ifdef Q_OS_WIN
 #include "windows_clipboard_read.h"
 #include <shellapi.h>
+#elif defined(Q_OS_MACOS)
+#import <AppKit/AppKit.h>
+#include "platform/macos/DesktopClipboard.h"
+#include <QBuffer>
+#include <QScopeGuard>
 #else
 #include <QDBusConnection>
 #endif
@@ -127,6 +132,27 @@ void receiveText(const QString& expected)
     require(QString::fromWCharArray(begin, static_cast<int>(terminator - begin)) == nativeExpected,
         "the independent native receiver gets complete Unicode text with platform CRLF line endings");
 }
+#elif defined(Q_OS_MACOS)
+QByteArray nativePng()
+{
+    return QByteArray::fromNSData([NSPasteboard.generalPasteboard dataForType:NSPasteboardTypePNG]);
+}
+void receiveImage(const QImage& expected)
+{
+    equalPixels(QImage::fromData(nativePng(), "png"), expected);
+}
+void receiveFile(const QString& expected)
+{
+    NSString* value = [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeFileURL];
+    NSURL* url = value ? [NSURL URLWithString:value] : nil;
+    require(url.fileURL && QString::fromNSString(url.path) == expected,
+        "native pasteboard has the complete stable file URL");
+}
+void receiveText(const QString& expected)
+{
+    NSString* value = [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString];
+    require(value && QString::fromNSString(value) == expected, "native pasteboard preserves complete Unicode");
+}
 #else
 void receiveImage(const QImage& expected)
 {
@@ -179,6 +205,8 @@ void receiver(const QString& kind, const QString& expected)
         require(png.size >= static_cast<SIZE_T>(encoded.size()) &&
             std::equal(encoded.cbegin(), encoded.cend(), reinterpret_cast<const char*>(png.data)),
             "native PNG format contains the exact archived bytes");
+#elif defined(Q_OS_MACOS)
+        require(nativePng() == encoded, "the pasteboard contains the exact archived PNG bytes");
 #else
         require(QApplication::clipboard()->mimeData()->data(QStringLiteral("image/png")) == encoded,
             "native MIME offer contains the exact archived PNG bytes");
@@ -251,7 +279,7 @@ Media::Entry entryAt(Media::MediaArchiveService& archive, const QString& path)
     throw std::runtime_error("the real media file is absent from history");
 }
 
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
 void unavailableFilePortal(const QString& path, const QString& expectedImage)
 {
     require(QGuiApplication::platformName().startsWith(QStringLiteral("wayland")), "document portal admission uses the real Wayland backend");
@@ -296,6 +324,103 @@ void runUnavailableFilePortal(const QString& path, const QString& expectedImage)
     }
     const auto output = child.readAll(); std::cout.write(output.constData(), output.size()); std::cout.flush();
     require(child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0, "the separate client validates actual unavailable-portal behavior");
+}
+#endif
+
+#ifdef Q_OS_MACOS
+// A distinct system pasteboard allows unattended cross-process checks
+// without changing the user's general pasteboard or reading its contents.
+void namedWriter(const QString& name, const QString& kind)
+{
+    NSPasteboard* board = [NSPasteboard pasteboardWithName:name.toNSString()];
+    require(board && ![board.name isEqualToString:NSPasteboardNameGeneral], "isolated named pasteboard");
+    QByteArray png;
+    QUrl file;
+    std::optional<QString> text;
+    if (kind == QStringLiteral("png")) {
+        QBuffer buffer(&png);
+        require(buffer.open(QIODevice::WriteOnly) && pixels().save(&buffer, "PNG"), "encode PNG for direct publication");
+    } else if (kind == QStringLiteral("file")) {
+        file = QUrl::fromLocalFile(QStringLiteral("/tmp/历史 archive/01.gif"));
+    } else {
+        text = QStringLiteral("中英 Text 🚀\r\n");
+    }
+    require(!Platform::MacOS::publishClipboard(png, file, text, board), "publish to the named system pasteboard");
+}
+
+void namedPersistence()
+{
+    NSPasteboard* board = [NSPasteboard pasteboardWithUniqueName];
+    require(board, "allocate isolated system pasteboard");
+    const auto cleanup = qScopeGuard([board] { [board releaseGlobally]; });
+    const auto write = [board](const QString& kind) {
+        QProcess writer;
+        writer.setProcessChannelMode(QProcess::ForwardedChannels);
+        writer.start(QCoreApplication::applicationFilePath(),
+            {QStringLiteral("--write-named"), QString::fromNSString(board.name), kind});
+        require(writer.waitForFinished(10000) && writer.exitStatus() == QProcess::NormalExit &&
+            writer.exitCode() == 0, "independent native writer exits normally");
+    };
+    write(QStringLiteral("png"));
+    const auto png = QByteArray::fromNSData([board dataForType:NSPasteboardTypePNG]);
+    equalPixels(QImage::fromData(png, "png"), pixels());
+    write(QStringLiteral("file"));
+    const auto url = [NSURL URLWithString:[board stringForType:NSPasteboardTypeFileURL]];
+    require(url.fileURL && QString::fromNSString(url.path) == QStringLiteral("/tmp/历史 archive/01.gif"),
+        "named pasteboard retains the Unicode file URL after exit");
+    write(QStringLiteral("text"));
+    require(QString::fromNSString([board stringForType:NSPasteboardTypeString]) == QStringLiteral("中英 Text 🚀\r\n"),
+        "named pasteboard retains Unicode text after exit");
+    std::cout << "PASS isolated native macOS image, file and text paste after process exit\n";
+}
+
+void publishAndExit(const QString& root, const QString& kind)
+{
+    Results results;
+    Media::MediaArchiveService archive(root);
+    Desktop::ClipboardPreparation prepared;
+    if (kind == QStringLiteral("--write-image")) {
+        const auto saved = worker([&] { return archive.archiveImage(pixels(), {}, true); });
+        require(saved.durable() && saved.imageOutput, "one-shot image is durable");
+        prepared = worker([&] { return Desktop::prepareArchivedImage(*saved.imageOutput); });
+    } else if (kind == QStringLiteral("--write-text")) {
+        QFile reference(root + QStringLiteral("/文本.txt"));
+        require(reference.open(QIODevice::ReadOnly), "open the complete text fixture");
+        const QString text = QString::fromUtf8(reference.readAll());
+        prepared = worker([&] { return Desktop::prepareText(text); });
+    } else {
+        auto lease = archive.lease(entryAt(archive, root + QStringLiteral("/20000101-000001.gif")));
+        require(!lease.failure && lease.lease, "acquire the GIF for one-shot transfer");
+        prepared = worker([owned = std::move(lease.lease)]() mutable { return Desktop::prepareFile(std::move(owned)); });
+    }
+    require(!prepared.failure && prepared.content, "prepare one-shot clipboard content");
+    require(results.result(results.clipboard.publish(prepared.content, nullptr)).completed(),
+        "a one-shot publisher completes without a live window");
+}
+
+void persistence(const QString& root)
+{
+    // Each writer exits normally before the independent native reader starts.
+    runReceiver(QStringLiteral("--write-image"), root);
+    Media::MediaArchiveService archive(root);
+    const auto list = archive.list();
+    require(!list.failure && list.entries.size() == 1, "one-shot archive remains available");
+    runReceiver(QStringLiteral("--read-shared-png"), list.entries.front().path);
+    const auto gif = root + QStringLiteral("/20000101-000001.gif");
+    const auto text = root + QStringLiteral("/文本.txt");
+    {
+        QFile file(gif);
+        const auto bytes = QByteArray::fromHex("47494638396101000100800000000000ffffff21f90401000000002c00000000010001000002024401003b");
+        require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(), "create a real GIF");
+        QFile reference(text);
+        const auto content = QStringLiteral("中英 Text 🚀\r\n").toUtf8();
+        require(reference.open(QIODevice::WriteOnly) && reference.write(content) == content.size(), "create UTF-8 reference");
+    }
+    runReceiver(QStringLiteral("--write-file"), root);
+    runReceiver(QStringLiteral("--read-file"), gif);
+    runReceiver(QStringLiteral("--write-text"), root);
+    runReceiver(QStringLiteral("--read-text"), text);
+    std::cout << "PASS native macOS image, file and text paste after process exit\n";
 }
 #endif
 
@@ -397,7 +522,7 @@ void contracts(const QString& root)
     auto finalImage = worker([&] { return Desktop::prepareImage(image); });
     require(results.result(results.request(finalImage.content, *origin)).completed(), "final real owner image publication");
     origin.reset(); events(); runReceiver(QStringLiteral("--read-image"), expected);
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
     runUnavailableFilePortal(gifPath, expected);
 #endif
     std::cout << "PASS real independent image/file/text receiver, bounded preparation, cancellation, changed-file rejection and application-owned clipboard\n";
@@ -409,7 +534,7 @@ int main(int argc, char** argv)
     QApplication app(argc, argv); app.setQuitOnLastWindowClosed(false);
     try {
         const auto arguments = app.arguments();
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
         if (arguments.size() == 4 && arguments[1] == QStringLiteral("--file-portal-unavailable")) {
             unavailableFilePortal(arguments[2], arguments[3]); return 0;
         }
@@ -430,6 +555,17 @@ int main(int argc, char** argv)
             std::cout << "PASS unsupported QPA is an explicit clipboard failure\n"; return 0;
         }
         QTemporaryDir isolated; require(isolated.isValid(), "create isolated clipboard media directory");
+#ifdef Q_OS_MACOS
+        if (arguments.size() == 4 && arguments[1] == QStringLiteral("--write-named")) {
+            namedWriter(arguments[2], arguments[3]); return 0;
+        }
+        if (arguments.contains(QStringLiteral("--mac-named"))) { namedPersistence(); return 0; }
+        if (arguments.size() == 3 && (arguments[1] == QStringLiteral("--write-image") ||
+            arguments[1] == QStringLiteral("--write-text") || arguments[1] == QStringLiteral("--write-file"))) {
+            publishAndExit(arguments[2], arguments[1]); return 0;
+        }
+        if (arguments.contains(QStringLiteral("--mac-persistence"))) { persistence(isolated.path()); return 0; }
+#endif
         contracts(isolated.path()); return 0;
     } catch (const std::exception& error) { std::cerr << "FAIL " << error.what() << '\n'; return 1; }
 }

@@ -1,6 +1,7 @@
 #include "app/SingleInstance.h"
 #include "services/files/QtPaths.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -188,7 +189,12 @@ struct SingleInstance::State {
 #endif
         const auto digest = QCryptographicHash::hash(root.toUtf8() + '\0' + scope.toUtf8(),
             QCryptographicHash::Sha256).toHex().first(32);
+#ifdef Q_OS_MACOS
+        // Keep the 128-bit scope hash within sockaddr_un::sun_path on Darwin.
+        const auto base = QString::fromLatin1(digest);
+#else
         const auto base = QStringLiteral("huhucapture-") + QString::fromLatin1(digest);
+#endif
 #ifdef Q_OS_WIN
         name = base;
 #else
@@ -276,6 +282,9 @@ struct SingleInstance::State {
         QObject::disconnect(found->timer, nullptr, q, nullptr);
         peers.erase(found);
         QObject::disconnect(socket, nullptr, q, nullptr);
+        // The admission callback can destroy the server during readyRead.
+        // Keep its accepted socket alive until Qt unwinds the read notifier.
+        socket->setParent(QCoreApplication::instance());
         socket->abort();
         socket->deleteLater();
     }

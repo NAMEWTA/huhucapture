@@ -2,7 +2,7 @@
 
 ## 共享核心与 Qt 验证
 
-根目录 CMake 统一构建 Windows 与 Linux 应用。默认配置只构建独立核心，使用 `HUHUCAPTURE_BUILD_APP=ON` 构建完整应用。完整应用预设及服务边界见 [Qt 应用](qt-application.md)，实际安装树和开发包命令见 [打包说明](qt-packaging.md)。CMake 要求 3.25 以上及 C++20 编译器，纯核心配置不需要 Qt：
+根目录 CMake 统一构建 Windows、Linux 和 [macOS arm64 开发应用](macos.md)。默认配置只构建独立核心，使用 `HUHUCAPTURE_BUILD_APP=ON` 构建完整应用。完整应用预设及服务边界见 [Qt 应用](qt-application.md)，实际安装树和开发包命令见 [打包说明](qt-packaging.md)。CMake 要求 3.25 以上及 C++20 编译器，纯核心配置不需要 Qt：
 
 ```sh
 cmake --preset core

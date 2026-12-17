@@ -17,6 +17,9 @@
       "qtbaseCommit": "5af1a37e31a869cd6eb8a73d82e2c71a450e6634",
       "windowsArch": "win64_msvc2022_64",
       "linuxArch": "linux_gcc_64",
+      "macosArch": "clang_64",
+      "macosTarget": "arm64-apple-macos15.0",
+      "macosArchives": ["qtbase", "qtsvg", "qttools", "qttranslations"],
       "windowsToolset": "v143",
       "windowsCrt": "MD/MDd",
       "qtbaseLicense": "LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only",
@@ -132,6 +135,7 @@
       "ffmpeg": {
         "repository": "https://github.com/FFmpeg/FFmpeg.git",
         "version": "9.0.2",
+        "macosConfigure": ["--enable-videotoolbox", "--enable-encoder=h264_videotoolbox"],
         "commit": "946fcce07b6dcd0331c8cc609192aeff5e1924f8",
         "configuredLicense": "GPL-3.0-or-later",
         "configure": [

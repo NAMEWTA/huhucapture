@@ -51,7 +51,7 @@ bool packageHeader(QFile& file, PackageKind kind)
         if (!file.seek(static_cast<qint64>(offset))) return std::size_t{};
         const auto count = file.read(reinterpret_cast<char*>(buffer.data()), static_cast<qint64>(buffer.size()));
         return count < 0 ? std::size_t{} : static_cast<std::size_t>(count);
-    });
+    }, static_cast<std::uint64_t>(file.size()));
 }
 
 class DownloadWorker final : public QObject {
@@ -119,8 +119,8 @@ private:
     Phase phase_{Phase::Release};
     quint64 expected_{}, limit_{}, received_{}, ignored_{};
     qint64 requestBudget_{};
-    unsigned redirects_{};
-    bool active_{}, stopping_{}, headerChecked_{};
+    unsigned redirects_{}, retries_{};
+    bool active_{}, stopping_{}, headerChecked_{}, tlsRejected_{};
 
     bool newer() const
     {
@@ -158,6 +158,14 @@ private:
     void fail(Error error)
     {
         if (!active_) return;
+        if (error == Error::Network && reply_ && !cancelled()) {
+            // No signed asset URL or proxy credentials in diagnostics.
+            const auto http = reply_->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            status_.detail = reply_->url().host();
+            if (http >= 400) status_.detail += QStringLiteral(" · HTTP %1").arg(http);
+            else if (reply_->error() != QNetworkReply::NoError)
+                status_.detail += QStringLiteral(" · Qt Network %1").arg(int(reply_->error()));
+        }
         active_ = false; clearReply(); cleanupStaging();
         status_.stage = cancelled() ? Stage::Cancelled : Stage::Failed;
         status_.error = cancelled() ? Error::None : error;
@@ -167,7 +175,9 @@ private:
     {
         clearReply();
         phase_ = phase; canonical_ = canonical; expectedHash_ = std::move(expectedHash);
-        expected_ = expected; limit_ = limit; redirects_ = 0;
+        expected_ = expected; limit_ = limit;
+        redirects_ = retries_ = 0;
+        received_ = 0; body_.clear(); hash_.reset();
         requestBudget_ = phase == Phase::Package ? 60 * 60 * 1000 : 30000;
         requestTime_.start();
         issue(Manifest::requestUrl(canonical, options_.loopbackTestOrigin));
@@ -180,21 +190,72 @@ private:
         // allowed chain must not restart the timeout at every hop.
         const auto remaining = requestBudget_ - requestTime_.elapsed();
         if (remaining <= 0) { fail(Error::Network); return; }
-        received_ = 0; ignored_ = 0; headerChecked_ = false; body_.clear(); hash_.reset();
+        ignored_ = 0; headerChecked_ = tlsRejected_ = false;
         QNetworkRequest request(url);
         request.setRawHeader("User-Agent", "huhucapture");
         request.setRawHeader("Accept", phase_ == Phase::Release ? "application/vnd.github+json" : "application/octet-stream");
         request.setRawHeader("Accept-Encoding", "identity");
+        if (phase_ == Phase::Package && received_)
+            request.setRawHeader("Range", "bytes=" + QByteArray::number(received_) + "-");
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
         request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
         request.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
-        request.setTransferTimeout(30000);
+        request.setTransferTimeout(phase_ == Phase::Package ? 30000 : 12000);
         reply_ = network_->get(request);
         reply_->setReadBufferSize(256 * 1024);
+        connect(reply_, &QNetworkReply::sslErrors, this, [this] { tlsRejected_ = true; });
         connect(reply_, &QNetworkReply::metaDataChanged, this, [this] { inspectHeaders(); });
         connect(reply_, &QNetworkReply::readyRead, this, [this] { readBody(); });
         connect(reply_, &QNetworkReply::finished, this, [this] { completeResponse(); });
         deadline_->start(static_cast<int>(remaining));
+    }
+    // Return to GitHub for a fresh signed redirect after a transport failure.
+    // All attempts share the phase deadline and five-hop redirect budget.
+    bool retry(int http)
+    {
+        if (cancelled() || tlsRejected_ || retries_ >= 2 ||
+            (expected_ && received_ >= expected_)) return false;
+        if (http == 0 || http == 200 || http == 206) {
+            switch (reply_->error()) {
+            case QNetworkReply::RemoteHostClosedError:
+            case QNetworkReply::HostNotFoundError:
+            case QNetworkReply::ConnectionRefusedError:
+            case QNetworkReply::TemporaryNetworkFailureError:
+            case QNetworkReply::NetworkSessionFailedError:
+            case QNetworkReply::TimeoutError:
+            case QNetworkReply::OperationCanceledError: // Qt transfer timeout. Explicit shutdown is guarded above.
+            case QNetworkReply::SslHandshakeFailedError:
+            case QNetworkReply::ProxyConnectionClosedError:
+            case QNetworkReply::ProxyTimeoutError:
+                break;
+            default:
+                return false;
+            }
+        } else if (http != 408 && http != 429 && http != 500 && http != 502 &&
+                   http != 503 && http != 504) {
+            return false;
+        }
+        int delay = retries_ ? 1000 : 250;
+        if (reply_->hasRawHeader("Retry-After")) {
+            bool valid{};
+            const auto seconds = reply_->rawHeader("Retry-After").toUInt(&valid);
+            // Never retry sooner than requested. Unknown dates and long waits
+            // are left for an explicit retry rather than blocking the UI task.
+            if (!valid || seconds > 10) return false;
+            delay = (std::max)(delay, int(seconds) * 1000);
+        } else if (http == 429) {
+            return false;
+        }
+        if (requestTime_.elapsed() + delay >= requestBudget_) return false;
+        ++retries_;
+        clearReply();
+        if (phase_ != Phase::Package) {
+            body_.clear(); received_ = 0; hash_.reset();
+        }
+        QTimer::singleShot(delay, ::Qt::PreciseTimer, this, [this] {
+            if (active_ && !stopping_) issue(Manifest::requestUrl(canonical_, options_.loopbackTestOrigin));
+        });
+        return true;
     }
     void inspectHeaders()
     {
@@ -202,7 +263,20 @@ private:
         const auto http = reply_->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (!http) return;
         headerChecked_ = true;
-        if (http != 200) return;
+        if (http != 200 && http != 206) return;
+        if (http == 206) {
+            // Only the complete remaining suffix of our own open staging file.
+            const auto range = "bytes " + QByteArray::number(received_) + "-" +
+                QByteArray::number(expected_ - 1) + "/" + QByteArray::number(expected_);
+            if (phase_ != Phase::Package || !received_ || received_ >= expected_ ||
+                reply_->rawHeader("Content-Range") != range) { fail(Error::Integrity); return; }
+        } else if (phase_ == Phase::Package && received_) {
+            // Hosts can ignore Range. Restart against the same owned descriptor
+            // instead of appending a second copy or reopening a substituted path.
+            if (!output_ || !output_->resize(0) || !output_->seek(0)) { fail(Error::Save); return; }
+            hash_.reset(); status_.received = received_ = 0;
+            report_(status_);
+        }
         const auto encoding = reply_->rawHeader("Content-Encoding").trimmed().toLower();
         if (!encoding.isEmpty() && encoding != "identity") { fail(Error::Integrity); return; }
         if (reply_->hasRawHeader("Content-Length")) {
@@ -210,7 +284,7 @@ private:
             bool valid{};
             const auto length = text.toULongLong(&valid);
             if (!valid || text.isEmpty() || !std::all_of(text.cbegin(), text.cend(), [](char c) { return c >= '0' && c <= '9'; }) ||
-                length > limit_ || (expected_ && length != expected_)) fail(Error::Integrity);
+                length > limit_ - received_ || (expected_ && length != expected_ - received_)) fail(Error::Integrity);
         }
     }
     void readBody()
@@ -223,7 +297,8 @@ private:
             const auto chunk = reply_->read(64 * 1024);
             if (chunk.isEmpty()) { fail(Error::Network); return; }
             const auto amount = static_cast<quint64>(chunk.size());
-            if (reply_->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200) {
+            const auto http = reply_->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (http != 200 && http != 206) {
                 ignored_ += amount;
                 if (ignored_ > 64 * 1024) { fail(Error::Network); return; }
                 continue;
@@ -254,7 +329,10 @@ private:
             }
             clearReply(); issue(redirect); return;
         }
-        if (http != 200 || reply_->error() != QNetworkReply::NoError) { fail(Error::Network); return; }
+        if ((http != 200 && http != 206) || reply_->error() != QNetworkReply::NoError) {
+            if (!retry(http)) fail(Error::Network);
+            return;
+        }
         if ((expected_ && received_ != expected_) || (!expectedHash_.isEmpty() && hash_.result().toHex() != expectedHash_)) {
             fail(Error::Integrity); return;
         }
@@ -270,7 +348,11 @@ private:
             break;
         }
         case Phase::Manifest:
-            if (!Manifest::selectPackage(body_, release_, options_.packageKind, selected_)) { fail(Error::Metadata); return; }
+            if (!Manifest::selectPackage(body_, release_, options_.packageKind, selected_)) {
+                fail(options_.packageKind == PackageKind::MacDmg && Manifest::lacksMacPackage(body_, release_)
+                    ? Error::NoPackage : Error::Metadata);
+                return;
+            }
             status_.assetName = selected_.package.name; status_.total = selected_.package.size;
             request(Phase::BuildInfo, selected_.buildInfo.url, selected_.buildInfo.sha256,
                 selected_.buildInfo.size, Manifest::maximumBuildInfoBytes);

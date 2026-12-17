@@ -26,14 +26,17 @@ struct Mp4EncoderOptions {
     std::uint64_t maximumFrameBytes{256ull * 1024 * 1024};
     std::uint64_t maximumQueuedAudioBytes{16ull * 1024 * 1024};
     std::uint64_t maximumOutputBytes{32ull * 1024 * 1024 * 1024};
+    bool preferHardware{};
 };
 
 struct Mp4EncoderStatistics {
     std::uint64_t videoPackets{}, audioPackets{}, audioSamples{};
     Core::MediaTime videoEnd{};
+    bool hardware{};
 };
 
-// Software recording encoder: the fixed libx264 + FFmpeg native AAC path.
+// FFmpeg native AAC and libx264, with optional VideoToolbox on Apple Silicon.
+// A hardware setup failure may fall back only before writing the MP4 header.
 // One recording worker owns it, including add/finish/destruction. It consumes
 // an empty owned file descriptor and uses custom seek/write AVIO; no pathname,
 // subprocess, GUI object or second Windows recording backend is involved.

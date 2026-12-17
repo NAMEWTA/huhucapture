@@ -48,7 +48,7 @@ MOV 已从 sample description 给出 codec parameters，因此本路径不在安
 
 完整检查要求每个被索引的样本范围位于已打开文件内；分片过程中增长的索引继续检查，EOF 后重新核对最终索引，并确认实际提交的包数量。空轨道、读取失败、解码失败、提前 EOF、结束排空后仍请求更多输入均失败。支持范围取决于锁定构建中实际存在的解码器；缺失返回 Unsupported，而不是把未检查的轨道当作成功。
 
-Linux 的薄适配层 [`platform/linux/VideoInspection.cpp`](../src/platform/linux/VideoInspection.cpp) 和 Windows 缺少系统 codec 的回退共用一个软件封面实现。它使用同一解码服务保留的首个 CPU AVFrame；其 AVBuffer 引用在 decoder/input 关闭后仍持有像素，然后通过 swscale 缩放到受限 QImage，保留 SDR 的颜色矩阵和 full/limited range。未经验证的 PQ / HLG 色调映射明确 Unsupported。旋转元数据、非方形像素、HDR 显示一致性尚没有本批实测证据，不能作为已经完成的 UI 验收项。
+Linux 和 macOS 的薄适配层 [`platform/posix/VideoInspection.cpp`](../src/platform/posix/VideoInspection.cpp) 和 Windows 缺少系统 codec 的回退共用一个软件封面实现。它使用同一解码服务保留的首个 CPU AVFrame；其 AVBuffer 引用在 decoder/input 关闭后仍持有像素，然后通过 swscale 缩放到受限 QImage，保留 SDR 的颜色矩阵和 full/limited range。未经验证的 PQ / HLG 色调映射明确 Unsupported。旋转元数据、非方形像素、HDR 显示一致性尚没有本批实测证据，不能作为已经完成的 UI 验收项。
 
 ## 共用的物理容器前置检查
 

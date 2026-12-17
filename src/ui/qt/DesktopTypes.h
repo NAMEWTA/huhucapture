@@ -44,7 +44,7 @@ struct SettingChange {
 };
 
 enum class UpdateStage { Idle, Checking, Available, Downloading, Downloaded, Preparing, Prepared, Failed, Cancelled, Unavailable };
-enum class UpdateError { None, Network, Metadata, Folder, Integrity, Save, DurabilityUnknown, NotNewer, Prepare };
+enum class UpdateError { None, Network, Metadata, NoPackage, Folder, Integrity, Save, DurabilityUnknown, NotNewer, Prepare };
 struct AboutUpdateSnapshot {
     UpdateStage stage{UpdateStage::Idle};
     UpdateError error{UpdateError::None};

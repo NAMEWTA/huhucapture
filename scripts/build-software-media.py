@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import runpy
 import subprocess
+import sys
 
 
 def run(*arguments, cwd=None, env=None):
@@ -39,7 +40,10 @@ def main():
     if any(workspace.iterdir()):
         raise SystemExit(f"Use an empty build workspace; existing files retained: {workspace}")
     prefix = workspace / "install"
+    mac = sys.platform == "darwin"
     env = os.environ.copy()
+    if mac:
+        env["MACOSX_DEPLOYMENT_TARGET"] = "15.0"
     env["PKG_CONFIG_PATH"] = str(prefix / "lib/pkgconfig") + (":" + env["PKG_CONFIG_PATH"] if env.get("PKG_CONFIG_PATH") else "")
     metadata = {"prefix": str(prefix), "components": {}}
     native_build = runpy.run_path(str(root / "build/package/source_receipts.py"))["NativeBuild"]
@@ -55,13 +59,17 @@ def main():
             run("git", "apply", "--check", str(path), cwd=source)
             run("git", "apply", str(path), cwd=source)
         build.mkdir()
-        receipt = native_build(workspace / (name + "-source-receipt"), "linux", __file__, name, source, package, prefix)
-        for tool in ("cc", "ar", "ld", "make", "nasm"):
+        receipt = native_build(workspace / (name + "-source-receipt"), "macos" if mac else "linux", __file__, name, source, package, prefix)
+        for tool in ("cc", "ar", "ld", "make", "clang" if mac else "nasm"):
             receipt.observe_tool(tool, env)
         arguments = [str(source / "configure"), "--prefix=" + str(prefix), *package["configure"]]
+        if mac:
+            arguments.extend(package.get("macosConfigure", []))
         configuration_index = receipt.run(arguments, cwd=build, env=env)
         if name == "ffmpeg":
             components = (build / "config_components.h").read_text(encoding="utf-8")
+            if mac and "#define CONFIG_H264_VIDEOTOOLBOX_ENCODER 1" not in components.splitlines():
+                raise SystemExit("Missing VideoToolbox H.264 encoder")
             for required in ("MP3FLOAT_DECODER", "MPEGAUDIO_PARSER"):
                 if f"#define CONFIG_{required} 1" not in components.splitlines():
                     raise SystemExit(f"The locked media profile must retain Windows MP3 recordings: {required}")

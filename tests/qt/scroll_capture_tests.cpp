@@ -231,13 +231,31 @@ void saveEvidence(const QString& directory, const QJsonObject& evidence)
 }
 void actualNative(const QString& artifacts)
 {
-    require(QGuiApplication::platformName() == QStringLiteral("xcb") || QGuiApplication::platformName() == QStringLiteral("windows"),
-        "The positive probe requires an actual X11 or Windows desktop");
+    const bool mac = QGuiApplication::platformName() == QStringLiteral("cocoa");
+    const bool denied = mac && QCoreApplication::arguments().contains(QStringLiteral("--expect-accessibility-denied"));
+    const bool automatic = mac && QCoreApplication::arguments().contains(QStringLiteral("--automatic"));
+    require(!(denied && automatic), "Choose a single macOS scrolling mode");
+    const bool manual = mac && !automatic;
+    require(mac || QGuiApplication::platformName() == QStringLiteral("xcb") || QGuiApplication::platformName() == QStringLiteral("windows"),
+        "The positive probe requires an actual X11, macOS or Windows desktop");
     Page page;
     page.move(QGuiApplication::primaryScreen()->availableGeometry().topLeft() + QPoint(70, 70));
     page.show(); page.raise(); page.activateWindow();
     waitFor([&] { return page.windowHandle() && page.windowHandle()->isExposed(); }, "Expose the real scrolling page");
     page.initializePixels();
+    if (mac) {
+        // Use an aperiodic monochrome pattern with exact sRGB endpoints
+        // even on P3 displays. All stitching and export comparisons stay exact.
+        quint32 seed = 0xb1a5e3u;
+        for (int y = 0; y < page.pixels.height(); ++y) {
+            auto* row = reinterpret_cast<QRgb*>(page.pixels.scanLine(y));
+            for (int x = 0; x < page.pixels.width(); ++x) {
+                seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+                row[x] = (seed & 1) ? qRgb(0, 0, 0) : qRgb(255, 255, 255);
+            }
+        }
+        page.repaint();
+    }
     waitFor([&] { return page.contentPaints != 0; }, "Paint actual fixture content, excluding the initial empty-widget paint");
     cap::DesktopCapture source;
     bool initialized{}, stopped{};
@@ -370,9 +388,10 @@ void actualNative(const QString& artifacts)
     const QPointF local(startSurface->mapFromGlobal(global));
     QMouseEvent move(QEvent::MouseMove, local, QPointF(global), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
     QApplication::sendEvent(startSurface, &move);
-    // Only this component click starts the real pipeline. All subsequent page
-    // changes must arrive as spontaneous operating-system wheel input.
-    QMouseEvent release(QEvent::MouseButtonRelease, local, QPointF(global), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    // A plain click starts native manual capture on macOS, and native
+    // automatic wheel capture on Windows and X11.
+    QMouseEvent release(QEvent::MouseButtonRelease, local, QPointF(global), Qt::LeftButton, Qt::NoButton,
+        automatic || denied ? Qt::ShiftModifier : Qt::NoModifier);
     QApplication::sendEvent(startSurface, &release);
     const auto displayedSize = [&] {
         const auto pieces = dimensions->text().split(QChar(u'×'));
@@ -384,13 +403,29 @@ void actualNative(const QString& artifacts)
         const int height = heightText.toInt(&heightOk);
         return widthOk && heightOk ? QSize(width, height) : QSize();
     };
-    waitFor([&] { return !failure.isEmpty() || displayedSize().height() >= selected.height() + qRound(48 * page.ratio); },
-        "The actual automatic worker appends independently painted page rows");
+    if (manual) {
+        auto* status = window->findChild<QLabel*>(QStringLiteral("scrollStatus"));
+        waitFor([&] { return !failure.isEmpty() || status->text().contains(QStringLiteral("manually")); },
+            "The native manual worker has read the first complete frame");
+        require(failure.isEmpty(), "The native manual source is available");
+        require(status->text().contains(QStringLiteral("Accessibility")) == denied,
+            "Accessibility denial is distinguished from default manual capture");
+        for (int step : {24, 48}) {
+            page.offset = step;
+            page.repaint();
+            waitFor([&] { return !failure.isEmpty() || displayedSize().height() >= selected.height() + qRound(step * page.ratio); },
+                "The native manual worker appends independently painted page rows");
+        }
+    } else {
+        waitFor([&] { return !failure.isEmpty() || displayedSize().height() >= selected.height() + qRound(48 * page.ratio); },
+            "The actual automatic worker appends independently painted page rows");
+    }
     require(failure.isEmpty() && controller.finish(), "The host finish action stops the real active native worker");
     waitFor([&] { return !failure.isEmpty() || (window && start->isEnabled() && !stop->isEnabled()); },
         "The final controls restore only after the actual source and worker drain");
-    require(failure.isEmpty() && page.wheels >= 2 && page.nativeWheel,
-        "Real SendInput/XTest wheel events reach the selected target and produce complete frames");
+    if (manual) require(failure.isEmpty() && !page.wheels, "Manual capture does not synthesize wheel input");
+    else require(failure.isEmpty() && page.wheels >= 2 && page.nativeWheel,
+        "Native wheel events reach the selected target and produce complete frames");
     const auto completedSize = displayedSize();
     require(completedSize.width() == selected.width() && completedSize.height() >= selected.height() + qRound(48 * page.ratio),
         "The complete scrolling output contains actual appended rows");
@@ -461,6 +496,7 @@ int main(int argc, char** argv)
     QApplication app(argc, argv); app.setQuitOnLastWindowClosed(false);
     try {
         if (app.arguments().contains(QStringLiteral("--unavailable"))) unavailableAndLifetime();
-        else actualNative(app.arguments().size() > 1 ? app.arguments().at(1) : QString());
+        else actualNative(app.arguments().size() > 1 && !app.arguments().at(1).startsWith(QStringLiteral("--")) ?
+            app.arguments().at(1) : QString());
     } catch (const std::exception& error) { std::cerr << "FAIL " << error.what() << '\n'; return 1; }
 }

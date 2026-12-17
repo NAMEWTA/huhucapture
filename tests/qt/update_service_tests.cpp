@@ -60,6 +60,8 @@ struct Response {
     QByteArray redirect{};
     qint64 declaredLength{-1};
     bool slow{};
+    QByteArray contentRange{};
+    int retryAfter{-1};
 };
 
 class ResponseWriter final : public QObject {
@@ -69,6 +71,8 @@ public:
         const auto length = response_.declaredLength < 0 ? response_.body.size() : response_.declaredLength;
         QByteArray header = "HTTP/1.1 " + QByteArray::number(response_.status) + " Result\r\nConnection: close\r\nContent-Type: application/octet-stream\r\nContent-Length: " + QByteArray::number(length) + "\r\n";
         if (!response_.redirect.isEmpty()) header += "Location: " + response_.redirect + "\r\n";
+        if (!response_.contentRange.isEmpty()) header += "Content-Range: " + response_.contentRange + "\r\n";
+        if (response_.retryAfter >= 0) header += "Retry-After: " + QByteArray::number(response_.retryAfter) + "\r\n";
         header += "\r\n";
         socket_->write(header);
         timer_ = new QTimer(this); timer_->setInterval(response_.slow ? 3 : 0);
@@ -93,6 +97,8 @@ class FixtureServer final : public QObject {
 public:
     QMap<QString, Response> routes;
     QMap<QString, unsigned> requests;
+    QMap<QString, QList<Response>> initial;
+    QMap<QString, QByteArray> lastRequest;
     FixtureServer()
     {
         require(server_.listen(QHostAddress::LocalHost, 0), "Bind an actual loopback HTTP fixture");
@@ -111,7 +117,9 @@ public:
                     *served = true;
                     const auto path = QUrl::fromEncoded(line[1]).path();
                     ++requests[path];
-                    const auto response = routes.value(path, Response{QByteArray("missing"), 404});
+                    lastRequest[path] = *request;
+                    const auto response = initial[path].isEmpty()
+                        ? routes.value(path, Response{QByteArray("missing"), 404}) : initial[path].takeFirst();
                     new ResponseWriter(socket, response);
                 });
             }
@@ -124,7 +132,8 @@ private:
 
 struct Fixture {
     const QString tag{QStringLiteral("v0.0.5")};
-    const QString packageName{QStringLiteral("huhucapture-v0.0.5-windows-x64.zip")};
+    QString packageName{QStringLiteral("huhucapture-v0.0.5-windows-x64.zip")};
+    QString buildInfoName{QStringLiteral("build-info-windows-x64.json")};
     QByteArray package;
     QJsonObject build;
     QJsonObject release;
@@ -170,6 +179,28 @@ struct Fixture {
         release = {{QStringLiteral("draft"), false}, {QStringLiteral("prerelease"), false},
             {QStringLiteral("tag_name"), tag}, {QStringLiteral("html_url"), QStringLiteral("https://github.com/NAMEWTA/huhucapture/releases/tag/") + tag}};
     }
+    void macMetadata()
+    {
+        packageName = QStringLiteral("huhucapture-v0.0.5-macos-arm64.dmg");
+        buildInfoName = QStringLiteral("build-info-macos-arm64.json");
+        build["platform"] = "macos";
+        build["architecture"] = "arm64";
+        auto selected = descriptor(packageName, package);
+        selected["packageKind"] = "dmg";
+        selected["contentRoot"] = "dmg";
+        build["packages"] = QJsonArray{selected};
+        selected["platform"] = "macos";
+        selected["architecture"] = "arm64";
+        selected["minimumSystem"] = "macOS 15";
+        manifestDocument["assets"] = QJsonArray{selected};
+        QJsonArray files;
+        for (const auto* path : {"MacOS/huhucapture", "Frameworks/QtCore.framework/Versions/A/QtCore",
+                                 "PlugIns/platforms/libqcocoa.dylib"}) {
+            files.append(QJsonObject{{"path", QStringLiteral("dmg/huhucapture.app/Contents/") + QString::fromLatin1(path)},
+                                     {"size", 1}, {"sha256", sha("x")}});
+        }
+        build["files"] = files;
+    }
     QString path(const QString& name) const { return manifest::assetUrl(tag, name).path(); }
     struct Documents { QByteArray release, manifest, buildInfo; };
     Documents documents()
@@ -177,7 +208,7 @@ struct Fixture {
         const auto buildBytes = QJsonDocument(build).toJson(QJsonDocument::Compact);
         auto entries = manifestDocument.value(QStringLiteral("assets")).toArray();
         auto selected = entries[0].toObject();
-        selected.insert(QStringLiteral("buildInfo"), descriptor(QStringLiteral("build-info-windows-x64.json"), buildBytes));
+        selected.insert(QStringLiteral("buildInfo"), descriptor(buildInfoName, buildBytes));
         entries[0] = selected; manifestDocument.insert(QStringLiteral("assets"), entries);
         const auto manifestDocumentBytes = QJsonDocument(manifestDocument).toJson(QJsonDocument::Compact);
         QJsonArray assets;
@@ -186,7 +217,7 @@ struct Fixture {
                 {QStringLiteral("digest"), QStringLiteral("sha256:") + sha(bytes)},
                 {QStringLiteral("browser_download_url"), manifest::assetUrl(tag, name).toString()}});
         };
-        add(packageName, package); add(QStringLiteral("build-info-windows-x64.json"), buildBytes);
+        add(packageName, package); add(buildInfoName, buildBytes);
         add(QStringLiteral("release-manifest.json"), manifestDocumentBytes);
         release.insert(QStringLiteral("assets"), assets);
         return {QJsonDocument(release).toJson(QJsonDocument::Compact), manifestDocumentBytes, buildBytes};
@@ -195,7 +226,7 @@ struct Fixture {
     {
         const auto bytes = documents();
         server.routes.insert(path(packageName), Response{package});
-        server.routes.insert(path(QStringLiteral("build-info-windows-x64.json")), Response{bytes.buildInfo});
+        server.routes.insert(path(buildInfoName), Response{bytes.buildInfo});
         server.routes.insert(path(QStringLiteral("release-manifest.json")), Response{bytes.manifest});
         server.routes.insert(manifest::latestUrl().path(), Response{bytes.release});
     }
@@ -203,16 +234,24 @@ struct Fixture {
 
 void metadataContracts()
 {
-    const auto validate = [](Fixture& fixture) {
+    const auto validate = [](Fixture& fixture, auto kind) {
         const auto bytes = fixture.documents();
         manifest::Release release;
         manifest::Selection selected;
         return manifest::parseRelease(bytes.release, release) &&
-            manifest::selectPackage(bytes.manifest, release, updates::PackageKind::WindowsPortableZip, selected) &&
+            manifest::selectPackage(bytes.manifest, release, kind, selected) &&
             manifest::validateBuildInfo(bytes.buildInfo, selected);
     };
+    Fixture mac;
+    mac.macMetadata();
+    require(validate(mac, updates::PackageKind::MacDmg) && !validate(mac, updates::PackageKind::LinuxAppImage),
+        "A macOS package must have its own arm64 selection and complete app inventory");
+    auto inventory = mac.build["files"].toArray();
+    inventory.removeLast();
+    mac.build["files"] = inventory;
+    require(!validate(mac, updates::PackageKind::MacDmg), "Cocoa is required in a macOS update");
     Fixture baseline;
-    require(validate(baseline), "The selected package has its own complete declared deployment tree");
+    require(validate(baseline, updates::PackageKind::WindowsPortableZip), "The selected package has its own complete declared deployment tree");
     for (unsigned scenario = 0; scenario < 5; ++scenario) {
         Fixture fixture;
         auto packages = fixture.build.value(QStringLiteral("packages")).toArray();
@@ -239,7 +278,7 @@ void metadataContracts()
         packages[0] = selected; fixture.build.insert(QStringLiteral("packages"), packages);
         // Recompute every descriptor. Rejection proves the inventory contract,
         // not an accidentally stale SHA in a deliberately malformed document.
-        require(!validate(fixture), "A missing, wrong, traversing or foreign package tree cannot satisfy the selected package");
+        require(!validate(fixture, updates::PackageKind::WindowsPortableZip), "A missing, wrong, traversing or foreign package tree cannot satisfy the selected package");
     }
     require(HuhuCapture::Core::canonicalUpdateVersion(L"v1.2.3", true) &&
         !HuhuCapture::Core::canonicalUpdateVersion(L"v01.2.3", true) &&
@@ -262,6 +301,19 @@ void installationContracts()
     };
     QJsonObject marker{{QStringLiteral("schemaVersion"), 1}, {QStringLiteral("product"), QStringLiteral("huhucapture")},
         {QStringLiteral("version"), QStringLiteral("0.0.5")}};
+    const auto macBinary = QDir(temporary.path()).filePath(QStringLiteral("huhucapture.app/Contents/MacOS"));
+    const auto resources = QDir(macBinary).filePath(QStringLiteral("../Resources"));
+    require(QDir().mkpath(macBinary) && QDir().mkpath(resources), "Create actual macOS bundle layout");
+    auto macMarker = marker;
+    macMarker["platform"] = "macos";
+    macMarker["architecture"] = "arm64";
+    macMarker["packageKind"] = "dmg";
+    writeMarker(QDir(macBinary).filePath("installation.json"), macMarker);
+    require(!updates::readInstallation(macBinary, "0.0.5", u"macos", u"arm64").packageKind,
+            "Ignore adjacent markers on Mac");
+    writeMarker(QDir(resources).filePath("installation.json"), macMarker);
+    require(updates::readInstallation(macBinary, "0.0.5", u"macos", u"arm64").packageKind == updates::PackageKind::MacDmg,
+            "Read the marker in Contents/Resources");
     for (const auto kind : {updates::PackageKind::WindowsInstaller, updates::PackageKind::WindowsPortableZip,
                            updates::PackageKind::LinuxDeb, updates::PackageKind::LinuxAppImage}) {
         const auto policy = HuhuCapture::Core::updatePackagePolicy(kind);
@@ -403,6 +455,102 @@ void rejectedInputs(FixtureServer& server, const QString& root)
     }
 }
 
+void missingMacPackage(FixtureServer& server, const QString& root)
+{
+    for (int scenario = 0; scenario < 3; ++scenario) {
+        Fixture fixture;
+        if (scenario == 1) fixture.manifestDocument["repository"] = "wrong/repository";
+        if (scenario == 2) {
+            fixture.macMetadata();
+            auto items = fixture.manifestDocument["assets"].toArray();
+            auto item = items.first().toObject();
+            item["sha256"] = QString(64, QLatin1Char('0'));
+            items[0] = item;
+            fixture.manifestDocument["assets"] = items;
+        }
+        fixture.publish(server);
+        const auto path = fixture.path(fixture.packageName);
+        const auto before = server.requests[path];
+        auto mac = options(root, server);
+        mac.packageKind = updates::PackageKind::MacDmg;
+        updates::UpdateService service(mac);
+        require(service.download(), "Start Mac package check");
+        waitFor([&] { return !service.busy(); }, "Mac package check did not terminate");
+        require(service.snapshot().stage == updates::Stage::Failed && server.requests[path] == before &&
+                service.snapshot().error == (scenario ? updates::Error::Metadata : updates::Error::NoPackage),
+                "Only a valid manifest without a Mac package can signal missing Mac support");
+        stop(service);
+    }
+}
+
+void recoverTransport(FixtureServer& server, const QString& root)
+{
+    Fixture fixture;
+    const auto path = fixture.path(fixture.packageName);
+    const auto latest = manifest::latestUrl().path();
+    const auto asset = QStringLiteral("/renewed-signature");
+    const auto size = fixture.package.size();
+    const auto range = QByteArray("bytes 4096-") + QByteArray::number(size - 1) + "/" + QByteArray::number(size);
+    for (int scenario = 0; scenario != 4; ++scenario) {
+        fixture.publish(server);
+        const auto before = server.requests[path];
+        if (scenario == 0) server.initial[latest] = {Response{"unavailable", 503}};
+        server.initial[path] = {Response{fixture.package.first(4096), 200, {}, size}};
+        server.routes[path] = Response{{}, 302, server.origin().resolved(QUrl(asset)).toEncoded()};
+        Response resumed{fixture.package.sliced(4096), 206};
+        resumed.contentRange = range;
+        if (scenario == 1) resumed = Response{fixture.package}; // Server ignored Range.
+        if (scenario == 2) resumed.contentRange.replace("4096-", "4095-");
+        if (scenario == 3) resumed.body[0] ^= 1;
+        server.routes[asset] = resumed;
+        const auto folder = QDir(root).filePath(QStringLiteral("resume-%1").arg(scenario));
+        updates::UpdateService service(options(folder, server));
+        require(service.download(), "Start interrupted package download");
+        waitFor([&] { return !service.busy(); }, "Bounded transport recovery did not finish");
+        require(server.requests[path] == before + 2 &&
+                server.lastRequest[path].toLower().contains("range: bytes=4096-\r\n") &&
+                server.lastRequest[asset].toLower().contains("range: bytes=4096-\r\n"),
+            "Recover from the canonical asset and preserve the requested range through a fresh redirect");
+        const auto result = service.snapshot();
+        if (scenario < 2) {
+            require(result.stage == updates::Stage::Downloaded && read(result.file) == fixture.package &&
+                    result.received == result.total, "A resumed or restarted package must have the exact complete bytes");
+        } else {
+            require(result.stage == updates::Stage::Failed && result.error == updates::Error::Integrity &&
+                    result.file.isEmpty(), "Reject malformed resume ranges and corrupted suffixes without publication");
+        }
+        stop(service); noStaging(folder);
+    }
+    for (int code : {404, 503}) {
+        fixture.publish(server);
+        const auto before = server.requests[latest];
+        server.routes[latest] = Response{"error", code};
+        updates::UpdateService service(options(root, server));
+        require(service.check(), "Start HTTP failure check");
+        waitFor([&] { return !service.busy(); }, "Bounded HTTP retry did not terminate");
+        require(service.snapshot().error == updates::Error::Network &&
+                server.requests[latest] == before + (code == 503 ? 3 : 1),
+            "Retry temporary failures twice, never permanent HTTP errors");
+        stop(service);
+    }
+
+    fixture.publish(server);
+    const auto before = server.requests[path];
+    server.routes[path] = Response{"busy", 503};
+    server.routes[path].retryAfter = 10;
+    const auto folder = QDir(root).filePath(QStringLiteral("cancel-backoff"));
+    updates::UpdateService service(options(folder, server));
+    require(service.download(), "Start download with server-requested backoff");
+    waitFor([&] { return server.requests[path] > before; }, "No package request before backoff");
+    const auto started = std::chrono::steady_clock::now();
+    waitFor([&] { return std::chrono::steady_clock::now() - started >= 500ms; }, "Observe retry delay");
+    require(service.busy() && server.requests[path] == before + 1, "Honor Retry-After before repeating the request");
+    stop(service);
+    require(service.snapshot().stage == updates::Stage::Cancelled && std::chrono::steady_clock::now() - started < 5s,
+        "Shutdown must interrupt backoff without waiting for another attempt");
+    noStaging(folder);
+}
+
 void cancellationAndRedirect(FixtureServer& server, const QString& root)
 {
     Fixture fixture; fixture.publish(server);
@@ -504,6 +652,7 @@ int main(int argc, char** argv)
         FixtureServer server;
         downloadsAndLifetime(server, temporary.path()); rejectedInputs(server, temporary.path());
         developmentReleasesRejected(server, temporary.path());
+        missingMacPackage(server, temporary.path()); recoverTransport(server, temporary.path());
         cancellationAndRedirect(server, temporary.path()); subscriberReentrancy(server, temporary.path());
         std::cout << "Qt updater: real loopback HTTP, canonical metadata chain, streaming/hash, duplicate names, subscriber destruction, rejection and joined cancellation passed. Transport fixture only; packaged product installation is a separate gate.\n";
         return 0;

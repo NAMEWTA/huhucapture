@@ -2,7 +2,7 @@
 
 ## 跨平台迁移验证
 
-每次集成分别验证纯 C++ 核心、Qt Debug / Release、双平台完整应用、Rust 和平台原生入口。[运行边界](runtime-boundaries.md)
+每次集成分别验证纯 C++ 核心、Qt Debug / Release、完整应用、Rust 和平台原生入口。Apple Silicon 的设备、授权和开发包检查见 [macOS 验证](macos.md#验证范围)。[运行边界](runtime-boundaries.md)
 
 | 自动检查 | 实际执行内容 | 不能据此宣称 |
 | --- | --- | --- |

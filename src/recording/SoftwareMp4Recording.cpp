@@ -125,6 +125,9 @@ BackendResult runSoftwareMp4Recording(const BackendRequest& request, Platform::F
             options.framesPerSecond = request.framesPerSecond;
             options.maximumFrameBytes = request.maximumFrameBytes;
             options.maximumQueuedAudioBytes = request.maximumQueuedAudioBytes;
+#ifdef __APPLE__
+            options.preferHardware = video->kind() == CaptureSource::ScreenCaptureKit;
+#endif
             if (audio) options.audio = Media::Mp4AudioFormat{AudioSource::sampleRate, AudioSource::channels};
             encoder = std::make_unique<Media::Mp4Encoder>(options, std::move(writer));
             if (!encoder->ready()) { encodedFailure(); return; }

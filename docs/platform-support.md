@@ -2,6 +2,7 @@
 
 | 平台 | 构建与安装目标 | 采集入口 |
 | --- | --- | --- |
+| Apple Silicon arm64 | macOS 15 及以上，[本地 .app 与开发 DMG](macos.md) | ScreenCaptureKit 截图与流，VideoToolbox 或 x264 编码 |
 | Windows x64 | Windows 10 1809 及以上，安装器或完整便携 ZIP | Windows 原生屏幕采集，Media Foundation 视频编码与 WASAPI 音源 |
 | Linux amd64，X11 | Ubuntu 24.04 构建基线，DEB 或 AppImage | 真实 X11 根窗口采集，在应用中选择区域或窗口 |
 | Linux amd64，Wayland | 同一 Linux 软件包，使用当前桌面会话的 Portal 与 PipeWire | 由桌面显示授权与来源选择，应用使用获准的截图和帧流 |

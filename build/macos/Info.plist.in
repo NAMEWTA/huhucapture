@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleIdentifier</key><string>${MACOSX_BUNDLE_GUI_IDENTIFIER}</string>
+  <key>CFBundleName</key><string>${MACOSX_BUNDLE_BUNDLE_NAME}</string>
+  <key>CFBundleExecutable</key><string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIconFile</key><string>huhucapture.icns</string>
+  <key>CFBundleShortVersionString</key><string>${HUHUCAPTURE_VERSION}</string>
+  <key>CFBundleVersion</key><string>${HUHUCAPTURE_VERSION}</string>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Include microphone audio in your screen recording when enabled.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>Include system audio in your screen recording when enabled.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Save completed captures and recordings in Documents/huhucapture.</string>
+</dict>
+</plist>

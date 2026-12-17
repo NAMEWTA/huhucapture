@@ -54,7 +54,7 @@ int main(int argc, char** argv)
         QObject::connect(&window, &ui::SettingsWindow::openUpdateFolderRequested, &window,
             [&reveal](const QString& file) { reveal = file; });
         const std::array kinds{updates::PackageKind::WindowsInstaller, updates::PackageKind::WindowsPortableZip,
-            updates::PackageKind::LinuxDeb, updates::PackageKind::LinuxAppImage};
+            updates::PackageKind::LinuxDeb, updates::PackageKind::LinuxAppImage, updates::PackageKind::MacDmg};
         for (const auto* code : {"en-US", "zh-CN"}) {
             require(languages.load(QString::fromLatin1(code)).usable, "Every product language loads from its existing UTF-16 catalog");
             window.refreshLanguage();
@@ -75,6 +75,16 @@ int main(int argc, char** argv)
             auto* download = child<QPushButton>(window, "settingsDownloadUpdate");
             require(!apply->isVisible() && download->property("primary").toBool(),
                 "Other installation forms retain their original primary download action");
+            updates::Snapshot missing;
+            missing.packageKind = updates::PackageKind::MacDmg;
+            missing.stage = updates::Stage::Failed;
+            missing.error = updates::Error::NoPackage;
+            missing.version = QStringLiteral("0.0.6");
+            window.setUpdateSnapshot(ui::aboutUpdateSnapshot(missing)); settle();
+            auto* status = child<QLabel>(window, "settingsUpdateStatus");
+            require(status->text() == languages.text(u"update.noMacPackage").arg(missing.version) &&
+                !status->property("error").toBool() && download->text() == languages.text(u"update.checkAgain") &&
+                download->isEnabled(), "An absent Mac asset is distinct from network or integrity failure");
             value.packageKind = updates::PackageKind::WindowsPortableZip;
             value.stage = updates::Stage::Idle; value.canApplyPortable = true; value.file.clear();
             window.setUpdateSnapshot(ui::aboutUpdateSnapshot(value)); settle();
@@ -121,7 +131,7 @@ int main(int argc, char** argv)
             "Missing standard dialog catalogs are described in the existing language setting without a blocking startup prompt");
         if (!pictures.isEmpty()) require(window.grab().save(QDir(pictures).filePath(QStringLiteral("standard-language-fallback-zh-CN.png"))),
             "Write the actual language fallback layout");
-        std::cout << "Production update presentation: two languages, four package instructions, retained failure path, explicit cancellation, unavailable install and standard-dialog fallback passed. UI fixtures do not certify a downloaded package or OS installer.\n";
+        std::cout << "Production update presentation: two languages, five package instructions, retained failure path, explicit cancellation, unavailable install and standard-dialog fallback passed. UI fixtures do not certify a downloaded package or OS installer.\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "Update presentation validation failed: " << error.what() << '\n'; return 1;

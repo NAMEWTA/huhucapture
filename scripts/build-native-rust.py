@@ -57,6 +57,10 @@ def main():
     source_inputs = None
     target = options.target_dir.resolve()
     evidence = options.evidence.resolve()
+    if sys.platform == "darwin":
+        os.environ["MACOSX_DEPLOYMENT_TARGET"] = "15.0"
+        if options.source_plan:
+            raise SystemExit("Formal source plans are for Windows and Linux. Build the macOS development library without --source-plan.")
     if options.source_plan:
         if options.bootstrap_lock or target.exists() or evidence.exists():
             raise SystemExit('A source-recorded aggregate requires the locked graph and new target/evidence directories')
@@ -77,8 +81,8 @@ def main():
     if not version.startswith("rustc " + toolchain + " "):
         raise SystemExit("Unexpected Rust toolchain")
     host = next((line.removeprefix("host: ") for line in version.splitlines() if line.startswith("host: ")), "")
-    if host not in ("x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"):
-        raise SystemExit("The native ABI validation currently targets Windows x64 and Linux amd64")
+    if host not in ("x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin"):
+        raise SystemExit("The native ABI validation currently targets Windows x64, Linux amd64 and macOS arm64")
     cargo = ["cargo", "+" + toolchain, "--color", "never"]
     if source_inputs:
         cargo = [str(source_inputs.resolve(source_inputs.plan['rustVendor']['replay']['cargo'])),

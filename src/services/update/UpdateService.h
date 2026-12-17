@@ -12,7 +12,7 @@ namespace HuhuCapture::Updates {
 
 using PackageKind = Core::UpdatePackageKind;
 enum class Stage { Idle, Checking, Available, Downloading, Downloaded, Preparing, Prepared, Failed, Cancelled };
-enum class Error { None, Network, Metadata, Folder, Integrity, Save, DurabilityUnknown, NotNewer, Prepare };
+enum class Error { None, Network, Metadata, Folder, Integrity, Save, DurabilityUnknown, NotNewer, Prepare, NoPackage };
 struct PreparedPortable;
 
 struct Snapshot {

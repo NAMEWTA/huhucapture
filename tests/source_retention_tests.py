@@ -395,7 +395,7 @@ class SourceRetentionTests(unittest.TestCase):
         self.assertFalse(observed[0].exists())
         self.assertTrue(retention.output.is_dir())
 
-    @unittest.skipIf(os.name == "nt", "The real Linux ELF identity binding is validated with the host C compiler")
+    @unittest.skipUnless(sys.platform.startswith("linux"), "The real Linux ELF identity binding is validated with the host C compiler")
     def test_installed_identity_is_bound_to_real_executable_and_current_inputs(self):
         compiler = shutil.which("cc")
         if not compiler:

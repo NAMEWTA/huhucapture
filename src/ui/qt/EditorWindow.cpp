@@ -341,6 +341,10 @@ EditorWindow::EditorWindow(QWidget* parent)
     : QWidget(parent, ::Qt::Tool | ::Qt::FramelessWindowHint | ::Qt::WindowStaysOnTopHint), state_(std::make_unique<State>())
 {
     setObjectName(QStringLiteral("editorWindow"));
+#ifdef Q_OS_MACOS
+    // A pinned image remains visible while the user works in another app.
+    setAttribute(::Qt::WA_MacAlwaysShowToolWindow);
+#endif
     auto chromeFont = QFontDatabase::systemFont(QFontDatabase::GeneralFont);
     chromeFont.setPixelSize(14); chromeFont.setWeight(QFont::Normal); chromeFont.setItalic(false);
     setFont(chromeFont);
@@ -353,6 +357,12 @@ EditorWindow::EditorWindow(QWidget* parent)
     state_->scroll = new QScrollArea(content); state_->scroll->setObjectName(QStringLiteral("editorScrollArea"));
     state_->scroll->setFrameShape(QFrame::NoFrame); state_->scroll->setWidgetResizable(false);
     state_->scroll->setWidget(state_->imageFrame); state_->scroll->setAlignment(::Qt::AlignLeft | ::Qt::AlignTop);
+#ifdef Q_OS_MACOS
+    // The native scroll area's minimum size hint can exceed the entire
+    // image (88 DIP on macOS). fitToWorkArea sizes both the pin and the
+    // editor to the actual frame, with toolbars immediately below it.
+    state_->scroll->setMinimumSize(1, 1);
+#endif
     state_->scroll->setFocusProxy(state_->canvas);
     contentLayout->addWidget(state_->scroll, 1);
     state_->notes = new NotePanel(content); contentLayout->addWidget(state_->notes); state_->notes->hide();
@@ -364,6 +374,7 @@ EditorWindow::EditorWindow(QWidget* parent)
     outer->addWidget(content, 1);
     state_->main = new ToolbarStrip(this); state_->main->setObjectName(QStringLiteral("editorMainToolbar")); outer->addWidget(state_->main);
     state_->style = new ToolbarStrip(this); state_->style->setObjectName(QStringLiteral("editorStyleToolbar")); outer->addWidget(state_->style);
+    state_->style->hide();
     state_->status = new QLabel(this); state_->status->setObjectName(QStringLiteral("editorStatus"));
     state_->status->setWordWrap(true); state_->status->setMargin(6); state_->status->setStyleSheet(QStringLiteral("color: #a61d24; background: #fff1f0;"));
     outer->addWidget(state_->status); state_->status->hide();
@@ -385,8 +396,25 @@ EditorWindow::EditorWindow(QWidget* parent)
             if (!button->isCheckable()) continue;
             button->setChecked(button->property("tool").toInt() == static_cast<int>(tool));
         }
+        // The style strip belongs below the image. Reserve its actual wrapped
+        // height in the window before the layout can take it from the viewport.
+        const auto styleHeight = [this] {
+            return state_->style->isHidden() ? 0 : state_->style->heightForWidth(width()) + editorSpacing;
+        };
+        const int withoutStyle = height() - styleHeight();
+        const auto work = screen()->availableGeometry();
         rebuildStyleToolbar();
-        if (tool == EditorTool::Annotation) { state_->notesCollapsed = false; setNotesVisible(true); }
+        if (tool == EditorTool::Annotation) state_->notesCollapsed = false;
+        if (tool == EditorTool::Annotation && state_->notes->isHidden()) {
+            setNotesVisible(true); // Includes fitting the newly visible panel.
+        } else if (qFuzzyCompare(state_->canvas->zoom(), state_->fittedZoom)) {
+            fitToWorkArea(state_->fitLimit);
+        } else {
+            // Keep a user's explicit zoom and existing scrollable viewport.
+            resize(width(), (std::min)(work.height(), withoutStyle + styleHeight()));
+        }
+        if (isVisible() && geometry().bottom() > work.bottom())
+            move(x(), (std::max)(work.top(), work.bottom() - height() + 1));
     });
     connect(state_->canvas, &EditorCanvas::toolStyleChanged, this, [this](EditorTool, EditorToolStyle) { updateStyleToolbar(); });
     connect(state_->canvas, &EditorCanvas::historyChanged, this, &EditorWindow::updateActions);

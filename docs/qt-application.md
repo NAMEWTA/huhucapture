@@ -1,6 +1,6 @@
 # 统一 Qt 应用宿主
 
-`HUHUCAPTURE_BUILD_APP=ON` 构建 Windows x64 和 Linux amd64 共用的 Qt 应用。
+`HUHUCAPTURE_BUILD_APP=ON` 构建 Windows x64、Linux amd64 和 [macOS arm64](macos.md) 共用的 Qt 应用。
 应用运行边界和数据保护见 [运行边界](runtime-boundaries.md)。自动化与实体环境的入口见 [验证指南](validation.md)。
 
 ## 实际入口与所有权

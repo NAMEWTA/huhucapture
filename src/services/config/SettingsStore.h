@@ -21,7 +21,7 @@ struct SettingsResult {
     bool ok() const noexcept { return error == SettingsError::None; }
 };
 
-enum class PathPolicy { WindowsLegacy, Linux };
+enum class PathPolicy { WindowsLegacy, Linux, MacOS };
 
 // Resolve existing ancestors even when the selected directory or config.json
 // does not exist yet. Empty means invalid or physically inside the supplied

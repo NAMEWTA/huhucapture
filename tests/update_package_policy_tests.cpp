@@ -20,13 +20,19 @@ bool header(const std::vector<std::uint8_t>& bytes, Kind kind)
         const auto amount = (std::min)(target.size(), bytes.size() - static_cast<std::size_t>(offset));
         std::copy_n(bytes.data() + offset, amount, target.data());
         return amount;
-    });
+    }, bytes.size());
 }
 } // namespace
 
 int main()
 {
     try {
+        std::vector<std::uint8_t> dmg(1024);
+        std::memcpy(dmg.data() + 512, "koly\0\0\0\4\0\0\2\0", 12);
+        require(header(dmg, Kind::MacDmg) && !header(dmg, Kind::LinuxAppImage), "UDIF trailer");
+        dmg.pop_back();
+        require(!header(dmg, Kind::MacDmg), "Truncated DMG accepted");
+        require(Core::updatePackagePolicy(Kind::MacDmg).suffix == "-macos-arm64.dmg", "Wrong DMG asset");
         require(Core::updatePackagePolicy(Kind::WindowsPortableZip).maximumBytes == 2ull * 1024 * 1024 * 1024,
             "Full portable packages retain the independent 2 GiB budget");
         require(Core::UpdateManifest::legacyExecutableLimit == 64ull * 1024 * 1024,

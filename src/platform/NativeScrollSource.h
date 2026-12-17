@@ -10,7 +10,7 @@
 
 namespace HuhuCapture::Platform {
 
-enum class ScrollInputResult { Scrolled, PointerOutsideTarget, Failed };
+enum class ScrollInputResult { Scrolled, PointerOutsideTarget, Failed, PermissionDenied };
 
 // Worker-owned native rectangle and automatic wheel adapter. Its capture bytes
 // have GdiCapture's borrowed-buffer contract; no widget or application state is

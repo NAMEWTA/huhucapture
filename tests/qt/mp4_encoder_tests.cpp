@@ -214,10 +214,12 @@ void validate(const QString& path, unsigned expectedFrames, std::uint64_t expect
             "Actual gapless AAC decode must preserve exactly every input sample in all requested channels");
     }
 }
-void encode(media::MediaArchiveService& archive, unsigned frames, bool withAudio, int sampleRate = 44100, int channels = 2)
+void encode(media::MediaArchiveService& archive, unsigned frames, bool withAudio, int sampleRate = 44100,
+    int channels = 2, bool preferHardware = false)
 {
     auto file = staging(archive);
     media::Mp4EncoderOptions options{width, height};
+    options.preferHardware = preferHardware;
     if (withAudio) options.audio = media::Mp4AudioFormat{sampleRate, channels};
     media::Mp4Encoder encoder(options, writer(file));
     require(encoder.ready(), "Prepare the actual fixed software MP4 encoder");
@@ -252,7 +254,10 @@ void encode(media::MediaArchiveService& archive, unsigned frames, bool withAudio
     const auto committed = archive.commitStaged(file, media::Kind::Mp4);
     require(committed.durable(), "Only fully decoded actual media may be durably archived");
     validate(committed.path, frames, samples, sampleRate, channels);
-    std::cout << "PASS actual libx264/native AAC, frames=" << frames << ", audio samples=" << samples << ", strict tail/timeline/colors and archive\n";
+    const auto hardware = encoder.statistics().hardware;
+    require(!hardware || preferHardware, "Software requests cannot silently select a hardware codec");
+    std::cout << "PASS actual " << (hardware ? "VideoToolbox" : preferHardware ? "libx264 fallback" : "libx264")
+        << "/native AAC, frames=" << frames << ", audio samples=" << samples << ", strict tail/timeline/colors and archive\n";
 }
 void negativeStride(media::MediaArchiveService& archive)
 {
@@ -360,6 +365,65 @@ void ioAndIdentity(media::MediaArchiveService& archive)
     }
     std::cout << "PASS actual read-only fd error, extent limit, descriptor-only seek and renamed-file identity protection\n";
 }
+#ifdef Q_OS_MACOS
+// Explicit benchmark only. No desktop, permission, audio, real-time pacing
+// or UI work is included in the measured codec throughput.
+void synthetic4k(media::MediaArchiveService& archive)
+{
+    constexpr int w = 3840, h = 2160;
+    constexpr unsigned count = 30 * 60;
+    auto file = staging(archive);
+    media::Mp4EncoderOptions options{w, h};
+    options.preferHardware = true;
+    std::vector<std::uint8_t> pixels(w * h * 4, 255);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            auto* p = pixels.data() + (y * w + x) * 4;
+            p[0] = static_cast<std::uint8_t>(x);
+            p[1] = static_cast<std::uint8_t>(y);
+            p[2] = static_cast<std::uint8_t>(x ^ y);
+        }
+    const auto start = std::chrono::steady_clock::now();
+    media::Mp4Encoder encoder(options, writer(file));
+    require(encoder.ready(), "4K encoder preparation");
+    for (unsigned i = 0; i < count; ++i) {
+        // Animate a band of rows without making another full-frame copy.
+        for (unsigned y = i % h; y < i % h + 64; ++y)
+            for (int x = 0; x < w; ++x)
+                pixels[((y % h) * w + x) * 4 + 2] ^= 0xff;
+        require(encoder.addBgra(pixels, w * 4, pts(i), duration(i)), "4K frame submission");
+        require(encoder.statistics().hardware, "4K probe requires VideoToolbox");
+    }
+    require(encoder.finish().canArchive(), "4K drain");
+    const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+    const auto result = media::inspectVideo(file.path());
+    require(!result.failure && result.frames == count && result.dimensions == QSize(w, h),
+            "4K full decode must retain every submitted frame");
+    std::cout << "PASS synthetic 3840x2160 VideoToolbox frames=" << count
+              << " encode_seconds=" << elapsed.count() << " fps=" << count / elapsed.count() << '\n';
+}
+
+void wideDesktop(media::MediaArchiveService& archive)
+{
+    // This valid region exceeds the H.264 hardware limit on the reference
+    // M5. Future hardware may accept it. Either path must drain one stream.
+    auto file = staging(archive);
+    media::Mp4EncoderOptions options{16384, 64};
+    options.preferHardware = true;
+    media::Mp4Encoder encoder(options, writer(file));
+    const auto row = static_cast<std::size_t>(options.width) * 4;
+    std::vector<std::uint8_t> pixels(row * options.height, 255);
+    for (unsigned i = 0; i < 3; ++i)
+        require(encoder.addBgra(pixels, row, pts(i), duration(i)), "Admit wide desktop before writing the MP4 header");
+    require(encoder.finish().canArchive(), "Wide desktop drain");
+    const auto inspection = media::inspectVideo(file.path());
+    require(!inspection.failure && inspection.frames == 3 && inspection.dimensions == QSize(options.width, options.height),
+        "Decode every wide desktop frame after codec selection");
+    const auto cover = media::videoThumbnail(file.path(), 127);
+    require(!cover.failure && cover.image.size() == QSize(127, 1), "Extreme aspect ratios retain a nonempty cover");
+    std::cout << "PASS wide desktop " << (encoder.statistics().hardware ? "VideoToolbox" : "libx264 fallback") << '\n';
+}
+#endif
 void thumbnailAlignment(media::MediaArchiveService& archive)
 {
     // c71's actual X11 252x190 recording exposed a native SIMD store beyond a
@@ -418,11 +482,22 @@ int main(int argc, char** argv)
             if (kind != media::Kind::Mp4) return media::Inspection{{media::Error::Unsupported, {}}, kind, {}, 0};
             return media::inspectVideo(path, {}, stop);
         });
+#ifdef Q_OS_MACOS
+        if (qEnvironmentVariableIntValue("HUHUCAPTURE_TEST_4K") == 1) {
+            synthetic4k(archive);
+            return 0;
+        }
+#endif
         encode(archive, 1, false);
         encode(archive, 31, false);
         encode(archive, 31, true);
         encode(archive, 31, true, 48000);
         encode(archive, 1, true, 44100, 1);
+#ifdef Q_OS_MACOS
+        encode(archive, 1, false, 48000, 2, true);
+        encode(archive, 31, true, 48000, 2, true);
+        wideDesktop(archive);
+#endif
         negativeStride(archive);
         rejection(archive);
         ioAndIdentity(archive);

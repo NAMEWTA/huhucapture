@@ -13,7 +13,7 @@ namespace HuhuCapture::Core {
 // bridge adapter. Both consume this policy and Core::UpdateManifest; release
 // acceptance remains a separate gate. JSON/HTTP adapters must not redefine package identity.
 // Extracted from the project's reviewed Qt updater in PR #7, 251bc007.
-enum class UpdatePackageKind { WindowsInstaller, WindowsPortableZip, LinuxDeb, LinuxAppImage };
+enum class UpdatePackageKind { WindowsInstaller, WindowsPortableZip, LinuxDeb, LinuxAppImage, MacDmg };
 struct UpdatePackagePolicy {
     std::string_view kind, platform, architecture, suffix;
     std::uint64_t maximumBytes{};
@@ -29,6 +29,8 @@ constexpr UpdatePackagePolicy updatePackagePolicy(UpdatePackageKind kind) noexce
         return {"installer", "windows", "x64", "-windows-x64-setup.exe", 1024ull * 1024 * 1024};
     case UpdatePackageKind::WindowsPortableZip:
         return {"portable-zip", "windows", "x64", "-windows-x64.zip", updateMaximumPackage};
+    case UpdatePackageKind::MacDmg:
+        return {"dmg", "macos", "arm64", "-macos-arm64.dmg", updateMaximumPackage};
     case UpdatePackageKind::LinuxDeb:
         return {"deb", "linux", "amd64", "-linux-amd64.deb", 1024ull * 1024 * 1024};
     case UpdatePackageKind::LinuxAppImage:

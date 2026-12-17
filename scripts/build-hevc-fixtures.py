@@ -104,8 +104,9 @@ def main():
     parser.add_argument("--cmake", type=Path, default=Path("/usr/bin/cmake"))
     parser.add_argument("--jobs", type=int, default=2)
     options = parser.parse_args()
-    if platform.system() != "Linux" or platform.machine() != "x86_64" or not 1 <= options.jobs <= 64:
-        raise SystemExit("Use the actual Linux amd64 CI runner and 1..64 build jobs")
+    mac = platform.system() == "Darwin" and platform.machine() == "arm64"
+    if not (mac or (platform.system() == "Linux" and platform.machine() == "x86_64")) or not 1 <= options.jobs <= 64:
+        raise SystemExit("Use a native Linux amd64 or macOS arm64 runner and 1..64 build jobs")
     lock = json.loads((root / "build/dependencies.lock.json").read_text())["qtMigration"]
     specification = lock["hevcFixtureTools"]
     fixed_ffmpeg = lock["softwareMedia"]["ffmpeg"]
@@ -128,7 +129,7 @@ def main():
         "x265": {"version": specification["x265"]["version"], "sourceUrl": source_url,
                  "archiveSha512": specification["x265"]["sha512"], "reviewedSourceFiles": source_files,
                  "cmakeVersion": cmake_version, "cmakeSha256": digest(cmake),
-                 "cmakeDebianPackage": output("dpkg-query", "-W", "-f=${binary:Package} ${Version}", "cmake"),
+                 "cmakeDebianPackage": None if mac else output("dpkg-query", "-W", "-f=${binary:Package} ${Version}", "cmake"),
                  "encoders": {}}, "ffmpeg": {}, "fixtures": {}}
     encoders = {}
     for depth in (8, 10):

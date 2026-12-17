@@ -129,7 +129,7 @@ class MetadataBoundaries(unittest.TestCase):
             with self.assertRaises(ValueError):
                 packager._verify_runtime_packaging(restored,selection,recorded,runtime,notice)
 
-    @unittest.skipIf(os.name=='nt', 'The real ELF/debug transformation contract requires Linux binutils')
+    @unittest.skipUnless(sys.platform.startswith("linux"), 'The real ELF/debug transformation contract requires Linux binutils')
     def test_original_transformation_stages_logs_and_success_status_are_bound(self):
         # Build and strip a tiny real ELF. This tests retained execution evidence
         # only: it never manufactures a huhucapture product or prepared package.
@@ -415,7 +415,7 @@ class MetadataBoundaries(unittest.TestCase):
             with self.assertRaises(FileExistsError): metadata.json_write(path,{'replaced':True})
             self.assertEqual(metadata.json_read(path),original)
 
-    @unittest.skipIf(os.name == 'nt','The actual ELF identity probe is compiled on Linux; PE packaging is validated natively on Windows')
+    @unittest.skipUnless(sys.platform.startswith("linux"), 'The actual ELF identity probe is compiled on Linux; PE packaging is validated natively on Windows')
     def test_real_compiled_binary_rejects_a_swapped_receipt(self):
         compiler=shutil.which('c++')
         self.assertIsNotNone(compiler,'A real native compiler is required for this identity gate')

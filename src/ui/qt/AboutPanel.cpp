@@ -130,9 +130,11 @@ void AboutPanel::refreshUpdate()
     state_->status->setToolTip(update.detail);
     const bool downloaded = update.stage == UpdateStage::Downloaded && !update.file.isEmpty();
     const bool retained = !update.file.isEmpty();
-    const bool failed = update.stage == UpdateStage::Failed || (update.stage == UpdateStage::Downloaded && !downloaded);
+    const bool missing = update.stage == UpdateStage::Failed && update.error == UpdateError::NoPackage;
+    const bool failed = (update.stage == UpdateStage::Failed && !missing) ||
+        (update.stage == UpdateStage::Downloaded && !downloaded);
     state_->download->setEnabled(update.canDownload && !busy);
-    state_->download->setText(translated(failed ? u"update.retry" : u"update.download"));
+    state_->download->setText(translated(missing ? u"update.checkAgain" : failed ? u"update.retry" : u"update.download"));
     state_->folder->setVisible(retained); state_->folder->setEnabled(retained && update.canOpenFolder);
     state_->folder->setToolTip(update.file); state_->path->setFullText(update.file); state_->path->setVisible(retained);
     state_->progress->setVisible(update.stage == UpdateStage::Downloading);
@@ -157,6 +159,10 @@ void AboutPanel::refreshUpdate()
         state_->status->setText(downloaded ? QStringLiteral("v") + update.version + QStringLiteral(" · ") +
             translated(update.installationInstructionsKey) : translated(u"update.saveError")); break;
     case UpdateStage::Failed: {
+        if (missing) {
+            state_->status->setText(translated(u"update.noMacPackage").arg(update.version));
+            break;
+        }
         const auto* key = update.error == UpdateError::NotNewer ? u"update.notNewer" :
             update.error == UpdateError::Prepare ? u"update.prepareError" :
             update.error == UpdateError::Metadata ? u"update.metadataError" :

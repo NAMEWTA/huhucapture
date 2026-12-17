@@ -25,6 +25,8 @@
 
 #ifdef Q_OS_WIN
 #include "platform/windows/DesktopClipboard.h"
+#elif defined(Q_OS_MACOS)
+#include "platform/macos/DesktopClipboard.h"
 #else
 #include "platform/linux/DesktopClipboard.h"
 #include <QDBusConnection>
@@ -154,8 +156,12 @@ ClipboardPreparation PreparedClipboard::preparePixels(const QImage& image, const
                 return {stop.stop_requested() ? cancelled() : Failure{Error::Encoding, writer.error(), writer.errorString()}, {}};
             content->state_->png = std::move(buffer.bytes);
         }
+#ifdef Q_OS_MACOS
+        content->state_->formats = {QStringLiteral("public.png")};
+#else
         content->state_->image = std::move(pixels);
         content->state_->formats = {QStringLiteral("image/png"), QStringLiteral("application/x-qt-image")};
+#endif
 #endif
         if (stop.stop_requested()) return {cancelled(), {}};
         return {{}, std::move(content)};
@@ -186,8 +192,12 @@ ClipboardPreparation prepareText(const QString& text, ClipboardLimits limits, st
         if (static_cast<quint64>(utf8.size()) > limits.maximumTextBytes)
             return {{Error::InvalidArgument, 0, QStringLiteral("The UTF-8 text exceeds the clipboard memory budget")}, {}};
         content->state_->text = std::move(owned);
+#ifdef Q_OS_MACOS
+        content->state_->formats = {QStringLiteral("public.utf8-plain-text")};
+#else
         content->state_->utf8 = std::move(utf8);
         content->state_->formats = {QStringLiteral("text/plain"), QStringLiteral("text/plain;charset=utf-8")};
+#endif
 #endif
         if (stop.stop_requested()) return {cancelled(), {}};
         return {{}, std::move(content)};
@@ -218,7 +228,11 @@ ClipboardPreparation prepareFile(std::shared_ptr<const Media::MediaLease> lease,
             content->state_->native = std::move(native.payload); content->state_->formats = {QStringLiteral("CF_HDROP")};
 #else
             content->state_->file = QUrl::fromLocalFile(entry.path);
+#ifdef Q_OS_MACOS
+            content->state_->formats = {QStringLiteral("public.file-url")};
+#else
             content->state_->formats = {QStringLiteral("text/uri-list")};
+#endif
 #endif
             output.content = std::move(content);
         }
@@ -248,7 +262,7 @@ struct SystemClipboard::State {
     // normal shutdown path drains asynchronously; exceptional destruction must
     // still join this task and release its archive lease before returning.
     QFuture<Failure> validationWork;
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
     std::unique_ptr<Platform::Linux::DesktopClipboard> observer;
     QPointer<QDBusPendingCallWatcher> filePortal;
 #endif
@@ -256,7 +270,7 @@ struct SystemClipboard::State {
 
 SystemClipboard::SystemClipboard(QObject* parent) : QObject(parent), state_(std::make_unique<State>())
 {
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
     state_->observer = std::make_unique<Platform::Linux::DesktopClipboard>();
     connect(state_->observer.get(), &Platform::Linux::DesktopClipboard::verified, this,
         [this](quint64 token, const Failure& failure) {
@@ -275,7 +289,7 @@ SystemClipboard::~SystemClipboard()
 bool SystemClipboard::busy() const noexcept
 {
     return state_->active || state_->validation || state_->publications
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
         || state_->filePortal
 #endif
         ;
@@ -315,7 +329,7 @@ quint64 SystemClipboard::publish(std::shared_ptr<PreparedClipboard> content, QWi
     try {
         state_->active = token; state_->content = std::move(content); state_->origin = origin;
         updateBusy();
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
         if (!state_->content->state_->file.isEmpty() &&
             QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
             // Fixed Qt prefers the Documents transfer MIME for local files.
@@ -441,6 +455,11 @@ void SystemClipboard::publishPrepared(quint64 token)
         if (result.publishedFormats & Platform::Windows::ClipboardFiles) formats.push_back(QStringLiteral("CF_HDROP"));
         if (result.publishedFormats & Platform::Windows::ClipboardText) formats.push_back(QStringLiteral("CF_UNICODETEXT"));
         finish(token, {fromNative(result), std::move(formats)});
+#elif defined(Q_OS_MACOS)
+        const auto& prepared = *content->state_;
+        const auto failure = Platform::MacOS::publishClipboard(prepared.png, prepared.file, prepared.text);
+        if (!lifetime || state_->active != token) return;
+        finish(token, {failure, failure ? QStringList{} : prepared.formats});
 #else
         auto mime = std::make_unique<QMimeData>();
         const auto& prepared = *content->state_;
@@ -472,7 +491,7 @@ void SystemClipboard::cancel(quint64 token)
 void SystemClipboard::finish(quint64 token, ClipboardResult result)
 {
     if (state_->active == token) {
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
         state_->observer->cancel();
 #endif
         // Keep actual future/Portal watchers alive until their completion.

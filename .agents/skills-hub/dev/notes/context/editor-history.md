@@ -9,6 +9,12 @@
 - 序号工具从活动图形计算下一号。批注编号单独按文档单调分配，取消、删除和分叉可以留下间隔，重做保留原编号、颜色与完整备注。内部历史票据 ID 用尽时先拒绝 append，以免动到还可重做的项。[编辑文档](../../../../../src/editor/EditorDocument.h) · [计数器与故障对照](../../../../skills/dev-formal-verify-image-storage/SKILL.md)
 - 异步导出先在 UI 线程快照可见图形、完整备注和原图数据，再使用快照渲染。改变保存、拼接或擦除时，核对渲染范围、引用释放和取消重试后的归档数量。[快照与渲染](../../../../../src/ui/qt/EditorCanvas.cpp) · [保存与复制](../../../../../docs/annotations.md#合并导出)
 
+## 绘画工具栏与画布视口
+
+[编辑窗口](../../../../../src/ui/qt/EditorWindow.cpp)切换工具时，第二行样式栏会按窗口宽度换行。若只改变控件可见性，布局会从图片视口扣除样式栏高度，纵向滚动条又会占去宽度，引出横向滚动条。按实际换行高度和间距向下扩窗，触底时先整体上移。自动适配模式下，仅当工作区容不下时重新适配整图，收起时恢复。手动缩放时保留用户倍率和已有视口。
+
+用 [qt_capture_mixed_dpi](../../../../../tests/qt/capture_placement_tests.cpp) 依次核对小图、屏幕底部、手动放大并滚动、接近屏幕高度的截图。等布局事件完成后同时检查画布尺寸、滚动范围、视口偏移和窗口边界。仅核对原图像素无法发现这类回归。
+
 ## 维护验证
 
 改变历史迁移或延迟操作时，用 `ctest --preset core --output-on-failure -R "^(history|editor_document|annotations|annotation_model|number_model|text_model)$"` 验证核心状态与身份。运行 Qt 的 `qt_editor_components` 核对实际按钮、文字焦点及导出。改动发号或前缀编辑时，补跑项目形式验证入口并看实际故障对照。跨线程或新对象所有权需要重新验证模型假设。[核心与窗口验证](../../../../../docs/validation.md#自动化入口) · [形式验证入口](../../../../skills/dev-formal-verify-image-storage/SKILL.md)

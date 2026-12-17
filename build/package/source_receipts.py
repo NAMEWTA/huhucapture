@@ -73,7 +73,7 @@ def write_module_plan(workspace, report, platform):
 class ExecutionLog:
     def __init__(self, directory, platform, producer):
         self.directory = Path(directory).resolve()
-        bundle.require(platform in ('linux', 'windows'), 'Unsupported build execution platform')
+        bundle.require(platform in ('linux', 'windows', 'macos'), 'Unsupported build execution platform')
         bundle.require(not self.directory.exists(), 'Build execution evidence already exists; retain the earlier result')
         self.directory.mkdir(parents=True)
         (self.directory / 'logs').mkdir()

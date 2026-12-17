@@ -73,21 +73,32 @@ int main(int argc, char** argv)
     const auto userConfig = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
     HuhuCapture::Application::DesktopApplicationPaths paths;
     paths.dataDirectory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+#ifdef Q_OS_MACOS
+    // Darwin's per-user temporary directory keeps the local socket short.
+    paths.runtimeDirectory = QDir::tempPath();
+#else
     paths.runtimeDirectory = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+#endif
+    QString appImageMount;
+#ifdef Q_OS_LINUX
     paths.persistentExecutable = qEnvironmentVariable("APPIMAGE");
+    appImageMount = qEnvironmentVariable("APPDIR");
+#endif
     if (paths.persistentExecutable.isEmpty()) paths.persistentExecutable = QApplication::applicationFilePath();
     paths.archiveDirectory = HuhuCapture::Media::MediaArchiveService::defaultDirectory();
 #ifdef Q_OS_WIN
     constexpr auto policy = HuhuCapture::Config::PathPolicy::WindowsLegacy;
+#elif defined(Q_OS_MACOS)
+    constexpr auto policy = HuhuCapture::Config::PathPolicy::MacOS;
 #else
     constexpr auto policy = HuhuCapture::Config::PathPolicy::Linux;
 #endif
     const auto resolvedPortable = !portableRequested ? QString() :
-        HuhuCapture::Config::resolvePortableDirectory(portable, qEnvironmentVariable("APPDIR"));
+        HuhuCapture::Config::resolvePortableDirectory(portable, appImageMount);
     if (portableRequested && resolvedPortable.isEmpty()) {
         if (control) { qWarning("The portable action scope is invalid"); return 2; }
         QMessageBox::critical(nullptr, QStringLiteral("huhucapture"),
-            QStringLiteral("--portable-dir requires an absolute writable directory outside the AppImage mount."));
+            QStringLiteral("--portable-dir requires an absolute writable directory. AppImage mount points are read-only."));
         return 2;
     }
     paths.portableDirectory = resolvedPortable;

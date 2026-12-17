@@ -19,6 +19,8 @@
 
 #ifdef Q_OS_WIN
 #include "platform/windows/DesktopFiles.h"
+#elif defined(Q_OS_MACOS)
+#include "platform/macos/DesktopFiles.h"
 #else
 #include "platform/linux/DesktopFiles.h"
 #endif
@@ -39,14 +41,14 @@ struct FileRevealer::State {
     QThreadPool pool;
     quint64 pendingResults{};
     bool stopping{}, shutdownReported{};
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
     std::unique_ptr<Platform::Linux::DesktopFiles> desktop;
 #endif
 };
 FileRevealer::FileRevealer(QObject* parent) : QObject(parent), state_(std::make_unique<State>())
 {
     state_->pool.setMaxThreadCount(1);
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
     state_->desktop = std::make_unique<Platform::Linux::DesktopFiles>();
     connect(state_->desktop.get(), &Platform::Linux::DesktopFiles::completed, this,
         [this](quint64 token, const Failure& failure, bool parentFallback) {
@@ -105,7 +107,7 @@ quint64 FileRevealer::start(std::shared_ptr<const Media::MediaLease> lease, QStr
             if (state_->worker == watcher) state_->worker.clear();
             watcher->deleteLater();
             if (state_->active != token) return;
-#ifdef Q_OS_WIN
+#ifndef Q_OS_LINUX
             finish(token, std::move(result));
 #else
             if (result.failure) { finish(token, std::move(result)); return; }
@@ -143,6 +145,9 @@ quint64 FileRevealer::start(std::shared_ptr<const Media::MediaLease> lease, QStr
                     Platform::Windows::openDesktopDirectory(nativePath, owner);
                 if (!native.completed()) result.failure = {Error::FileOperation, native.nativeCode, QStringLiteral("Windows could not open this file-manager location")};
                 else result.effect = selectFile ? RevealEffect::SelectedFile : RevealEffect::OpenedDirectory;
+#elif defined(Q_OS_MACOS)
+                result.failure = Platform::MacOS::reveal(path, selectFile);
+                if (!result.failure) result.effect = selectFile ? RevealEffect::SelectedFile : RevealEffect::OpenedDirectory;
 #endif
                 return result;
             } catch (const std::bad_alloc&) { result.failure = {Error::Allocation, 0, QStringLiteral("Cannot allocate the file-manager operation")}; return result; }
@@ -160,7 +165,7 @@ void FileRevealer::cancel(quint64 token)
     if (QThread::currentThread() != thread()) { QTimer::singleShot(0, this, [this, token] { cancel(token); }); return; }
     if (!token || state_->active != token) return;
     state_->stop.request_stop();
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
     if (!state_->worker) state_->desktop->cancel();
 #endif
     // A Windows Shell call already handed to the system cannot be undone. Its

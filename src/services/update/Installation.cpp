@@ -5,7 +5,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <array>
+#include <QStringList>
 
 namespace HuhuCapture::Updates {
 
@@ -19,9 +19,10 @@ Installation readInstallation(const QString& applicationDirectory, const QString
     }
     const auto directory = QDir(applicationDirectory).canonicalPath();
     if (directory.isEmpty()) return result;
-    const std::array candidates{
-        QDir(directory).filePath(QStringLiteral("installation.json")),
-        QDir(directory).filePath(QStringLiteral("../share/huhucapture/installation.json"))};
+    const QStringList candidates = platform == u"macos"
+        ? QStringList{QDir(directory).filePath(QStringLiteral("../Resources/installation.json"))}
+        : QStringList{QDir(directory).filePath(QStringLiteral("installation.json")),
+                      QDir(directory).filePath(QStringLiteral("../share/huhucapture/installation.json"))};
     for (const auto& path : candidates) {
         const QFileInfo info(path);
         if (!info.exists() && !info.isSymLink()) continue;
@@ -47,7 +48,8 @@ Installation readInstallation(const QString& applicationDirectory, const QString
         if (!version.isUndefined() && (!version.isString() || version.toString() != currentVersion)) return result;
         const auto packageKind = object.value(QStringLiteral("packageKind")).toString();
         for (const auto kind : {Core::UpdatePackageKind::WindowsInstaller, Core::UpdatePackageKind::WindowsPortableZip,
-                              Core::UpdatePackageKind::LinuxDeb, Core::UpdatePackageKind::LinuxAppImage}) {
+                              Core::UpdatePackageKind::LinuxDeb, Core::UpdatePackageKind::LinuxAppImage,
+                              Core::UpdatePackageKind::MacDmg}) {
             const auto policy = Core::updatePackagePolicy(kind);
             const auto string = [](std::string_view value) {
                 return QString::fromLatin1(value.data(), static_cast<qsizetype>(value.size()));

@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import queue
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -156,7 +157,7 @@ def main() -> int:
                 private.mkdir(mode=0o700, exist_ok=True)
                 def occupied_endpoint(scope: str) -> Path:
                     digest = hashlib.sha256(str(root.resolve()).encode() + b"\0" + scope.encode()).hexdigest()[:32]
-                    return private / ("huhucapture-" + digest)
+                    return private / (digest if sys.platform == "darwin" else "huhucapture-" + digest)
                 ordinary = occupied_endpoint("preserve-file")
                 ordinary.write_text("Unrelated existing file must survive startup")
                 guarded = spawn("preserve-file")

@@ -21,7 +21,7 @@ struct DesktopRecordingControls {
 // its retained MF/WASAPI MP4 pipeline; GIF uses the shared aggregate-library
 // encoder. Native X11 capture must not be selected for an XWayland session.
 Backend desktopRecordingBackend(DesktopRecordingControls controls = {});
-#ifndef _WIN32
+#ifdef __linux__
 // Consumes the selected authorized source once, on the recording worker. The
 // caller keeps its Portal owner alive until that source reports it has stopped.
 Backend frameRecordingBackend(std::unique_ptr<Core::FrameSource> source,

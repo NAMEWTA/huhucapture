@@ -21,6 +21,7 @@ inline AboutUpdateSnapshot aboutUpdateSnapshot(const Updates::Snapshot& value)
     switch (value.error) {
     case Updates::Error::None: result.error = UpdateError::None; break;
     case Updates::Error::Network: result.error = UpdateError::Network; break;
+    case Updates::Error::NoPackage: result.error = UpdateError::NoPackage; break;
     case Updates::Error::Metadata: result.error = UpdateError::Metadata; break;
     case Updates::Error::Folder: result.error = UpdateError::Folder; break;
     case Updates::Error::Integrity: result.error = UpdateError::Integrity; break;
@@ -34,6 +35,7 @@ inline AboutUpdateSnapshot aboutUpdateSnapshot(const Updates::Snapshot& value)
     switch (value.packageKind) {
     case Updates::PackageKind::WindowsInstaller: result.installationInstructionsKey = QStringLiteral("update.installWindows"); break;
     case Updates::PackageKind::WindowsPortableZip: result.installationInstructionsKey = QStringLiteral("update.extractWindows"); break;
+    case Updates::PackageKind::MacDmg: result.installationInstructionsKey = QStringLiteral("update.installDmg"); break;
     case Updates::PackageKind::LinuxDeb: result.installationInstructionsKey = QStringLiteral("update.installDeb"); break;
     case Updates::PackageKind::LinuxAppImage: result.installationInstructionsKey = QStringLiteral("update.replaceAppImage"); break;
     }

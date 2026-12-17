@@ -39,6 +39,9 @@ QUrl assetUrl(const QString& tag, const QString& name);
 bool canonicalVersion(const QString& value, bool tag = false);
 bool parseRelease(const QByteArray& bytes, Release& result);
 bool selectPackage(const QByteArray& bytes, const Release& release, PackageKind kind, Selection& result);
+// Only a verified release of other platforms qualifies as absent. Corrupt
+// metadata or an advertised but unverified Mac package is still an error.
+bool lacksMacPackage(const QByteArray& bytes, const Release& release);
 bool validateBuildInfo(const QByteArray& bytes, const Selection& selected);
 bool validTestOrigin(const QUrl& origin);
 QUrl requestUrl(const QUrl& canonical, const std::optional<QUrl>& testOrigin);

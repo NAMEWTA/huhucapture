@@ -36,6 +36,7 @@ QString startupMessage(Localization::LanguageCatalog& catalog, Desktop::AutoStar
     using Error = Desktop::AutoStartError;
     switch (error) {
     case Error::None: return {};
+    case Error::RequiresApproval: return catalog.text(u"setting.autoStartRequiresApproval");
     case Error::InvalidExecutable: return catalog.text(u"setting.autoStartPathInvalid");
     case Error::ForeignEntry: return catalog.text(u"setting.autoStartForeign");
     case Error::Unavailable: case Error::Read: return catalog.text(u"setting.autoStartUnavailable");

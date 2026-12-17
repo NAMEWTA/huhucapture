@@ -8,7 +8,7 @@ namespace HuhuCapture::Desktop {
 
 enum class AutoStartError {
     None, InvalidExecutable, Unavailable, ForeignEntry, Read, Write,
-    ChangedOnDisk, SaveFailed, RollbackFailed,
+    ChangedOnDisk, SaveFailed, RollbackFailed, RequiresApproval,
 };
 struct AutoStartSnapshot {
     bool enabled{};

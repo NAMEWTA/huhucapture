@@ -7,13 +7,15 @@
 
 # huhucapture
 
-**huhucapture** 是 Windows 和 Linux 上的截图、批注与录屏工具。框选屏幕区域后，可以给不同位置画框、编号并填上说明。复制或保存时，标记和右侧的完整说明会与截图合成一张图，适合提交 Bug、编写操作说明或做界面评审。
+**huhucapture** 是 Windows、Linux 和 Apple Silicon Mac 上的截图、批注与录屏工具。框选屏幕区域后，可以给不同位置画框、编号并填上说明。复制或保存时，标记和右侧的完整说明会与截图合成一张图，适合提交 Bug、编写操作说明或做界面评审。
 
 [下载最新稳定版](https://github.com/NAMEWTA/huhucapture/releases/latest) · [更新记录](CHANGELOG.md) · [提交问题](https://github.com/NAMEWTA/huhucapture/issues) · [开发文档](docs/readme.md)
 
 ![huhucapture 导出的范围批注示例，左侧矩形中的编号与右侧说明一一对应](docs/banner.png)
 
 ## 下载与运行
+
+**Apple Silicon Mac** 支持 macOS 15 及以上的开发构建。请按 [Mac 构建与使用](docs/macos.md) 生成应用，启动后按 F1（部分键盘为 Fn+F1）截图。下面的稳定版下载表仅列已发布平台。
 
 打开[最新稳定版](https://github.com/NAMEWTA/huhucapture/releases/latest)，在 **Assets** 中选择应用安装包。若要手动核对下载文件，可与同一发行的 `SHA256SUMS.txt` 比对。
 
@@ -24,19 +26,19 @@
 | Linux amd64，Ubuntu 24.04 构建基线 | 文件名以 `-linux-amd64.deb` 结尾的 DEB | 用系统包管理器安装，再从应用菜单或以 `huhucapture` 启动。 |
 | Linux amd64，免安装运行 | 文件名以 `-linux-amd64.AppImage` 结尾的 AppImage | 给下载的文件添加执行权限，再运行该文件。 |
 
-例如，下载 v0.0.2 的对应文件后，在下载目录执行下面其中一组命令。新版替换为实际文件名：
+例如，下载 v0.0.3 的对应文件后，在下载目录执行下面其中一组命令。新版替换为实际文件名：
 
 ```sh
 # DEB
-sudo apt install ./huhucapture-v0.0.2-linux-amd64.deb
+sudo apt install ./huhucapture-v0.0.3-linux-amd64.deb
 huhucapture
 
 # AppImage
-chmod +x ./huhucapture-v0.0.2-linux-amd64.AppImage
-./huhucapture-v0.0.2-linux-amd64.AppImage
+chmod +x ./huhucapture-v0.0.3-linux-amd64.AppImage
+./huhucapture-v0.0.3-linux-amd64.AppImage
 ```
 
-如果 AppImage 因 FUSE 无法启动，可试用 `APPIMAGE_EXTRACT_AND_RUN=1 ./huhucapture-v0.0.2-linux-amd64.AppImage`。这种方式仍需要主机满足系统库和桌面依赖。[平台支持](docs/platform-support.md) · [全部版本](https://github.com/NAMEWTA/huhucapture/releases)
+如果 AppImage 因 FUSE 无法启动，可试用 `APPIMAGE_EXTRACT_AND_RUN=1 ./huhucapture-v0.0.3-linux-amd64.AppImage`。这种方式仍需要主机满足系统库和桌面依赖。[平台支持](docs/platform-support.md) · [全部版本](https://github.com/NAMEWTA/huhucapture/releases)
 
 ### 第一次截图
 

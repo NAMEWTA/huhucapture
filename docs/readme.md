@@ -6,7 +6,7 @@
 
 | 想了解什么 | 文档 |
 | --- | --- |
-| 平台和桌面支持 | [平台支持](platform-support.md) · [运行边界与数据保护](runtime-boundaries.md) |
+| 平台和桌面支持 | [平台支持](platform-support.md) · [Apple Silicon 构建与验证](macos.md) · [运行边界与数据保护](runtime-boundaries.md) |
 | 代码职责与维护 | [架构](architecture.md) · [工程约定](conventions.md) · [贡献指南](../CONTRIBUTING.md) |
 | 启动与退出 | [Qt 应用](qt-application.md) · [命令行与单实例](qt-startup.md) · [对象与退出生命周期](qt-lifetime-review.md) |
 | 设置、样式和翻译 | [界面设计](design.md) · [桌面窗口](qt-desktop.md) · [设置控制器](settings-controller.md) · [语言](languages.md) · [品牌](brand.md) |

@@ -1,0 +1,69 @@
+name: macOS Apple Silicon development
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-development-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  application:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '15.0'
+      CMAKE_BUILD_PARALLEL_LEVEL: '3'
+      CARGO_BUILD_JOBS: '3'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Restore native build tools
+        run: |
+          test "$(uname -m)" = arm64
+          command -v pkg-config || brew install pkgconf
+          python -m pip install cmake==3.31.10 ninja==1.13.2 aqtinstall==3.3.0 py7zr==1.1.4
+          aqt install-qt mac desktop 6.12.1 clang_64 -O .deps/qt --archives qtbase qtsvg qttools qttranslations
+          echo "CMAKE_PREFIX_PATH=$PWD/.deps/qt/6.12.1/macos" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_PATH=$PWD/.deps/media-validation/install/lib/pkgconfig" >> "$GITHUB_ENV"
+          rustup toolchain install 1.97.1 --profile minimal
+      - name: Shared contracts and locked dependencies
+        run: |
+          cmake --preset core
+          cmake --build --preset core
+          ctest --preset core --output-on-failure
+          python scripts/build-native-rust.py
+          python scripts/build-software-media.py --jobs 3
+      - name: Generate real H.264 and HEVC inspection inputs
+        run: |
+          cmake --preset qt-application-macos-release
+          cmake --build --preset qt-application-macos-release --target video_inspection_fixtures
+          generator=artifacts/cmake/application-macos-release/video_inspection_fixtures
+          "$generator" artifacts/video-fixtures
+          python scripts/build-hevc-fixtures.py --fixtures artifacts/video-fixtures --generator "$generator" --cmake "$(command -v cmake)" --jobs 3
+      - name: Debug and Release contracts
+        run: |
+          for config in debug release; do
+            preset="qt-application-macos-$config"
+            cmake --preset "$preset"
+            cmake --build --preset "$preset"
+            ctest --preset "$preset" -j2
+          done
+      - name: Build application without test entry points and verify mounted image
+        run: |
+          cmake --preset qt-application-macos-release -B artifacts/cmake/macos-product -DBUILD_TESTING=OFF
+          cmake --build artifacts/cmake/macos-product
+          python scripts/package-macos.py --build artifacts/cmake/macos-product --qt "$CMAKE_PREFIX_PATH" --output artifacts/macos

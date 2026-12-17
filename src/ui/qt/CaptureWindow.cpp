@@ -2,6 +2,9 @@
 
 #include "capture/PixelSample.h"
 #include "platform/DesktopPointer.h"
+#ifdef Q_OS_MACOS
+#include "platform/macos/WindowActivation.h"
+#endif
 #include "ui/qt/DesktopTheme.h"
 #include "ui/toolbars/ToolbarMetrics.h"
 #include <QApplication>
@@ -33,6 +36,14 @@ namespace HuhuCapture::UI::Qt {
 namespace {
 using Capture::Action;
 using Capture::Stage;
+QKeySequence sampleShortcut(::Qt::Key key)
+{
+#ifdef Q_OS_MACOS
+    // Command-H is consumed by the application menu's Hide action.
+    if (key == ::Qt::Key_H) return QKeySequence(::Qt::CTRL | ::Qt::SHIFT | key);
+#endif
+    return QKeySequence(::Qt::CTRL | key);
+}
 constexpr int buttonSize = static_cast<int>(UI::toolbarButtonSize);
 struct Tool {
     std::optional<Action> action;
@@ -156,6 +167,9 @@ public:
         : QWidget(nullptr, binding ? ::Qt::Tool | ::Qt::FramelessWindowHint | ::Qt::WindowStaysOnTopHint : ::Qt::Window),
           session(&model), screenBinding(std::move(binding))
     {
+#ifdef Q_OS_MACOS
+        if (screenBinding) setAttribute(::Qt::WA_MacAlwaysShowToolWindow);
+#endif
         setObjectName(QStringLiteral("captureSurface")); setWindowTitle(QStringLiteral("huhucapture"));
         setAttribute(::Qt::WA_OpaquePaintEvent); setMouseTracking(true); setFocusPolicy(::Qt::StrongFocus);
         setFont(DesktopTheme::font(12)); setCursor(::Qt::CrossCursor);
@@ -198,10 +212,10 @@ public:
         addShortcut(QKeySequence(::Qt::Key_Enter), [&model] { model.request(Action::Clipboard); });
         // Baseline Ctrl+C/S belong to scrolling/recording. In selection mode,
         // Enter or the actual toolbar copies an adjusted selection.
-        for (const auto& [key, action] : std::array<std::pair<int, Action>, 4>{
+        for (const auto& [key, action] : std::array<std::pair<::Qt::Key, Action>, 4>{
             {{::Qt::Key_H, Action::Hex},
              {::Qt::Key_R, Action::Rgb}, {::Qt::Key_K, Action::Cmyk}, {::Qt::Key_P, Action::Position}}})
-            addShortcut(QKeySequence(::Qt::CTRL | key), [&model, action] { model.request(action); });
+            addShortcut(sampleShortcut(key), [&model, action] { model.request(action); });
     }
     void addShortcut(const QKeySequence& key, std::function<void()> action)
     {
@@ -381,12 +395,16 @@ protected:
         const auto [cyan, magenta, yellow, black] = Capture::cmyk(static_cast<std::uint8_t>(qRed(rgb)),
             static_cast<std::uint8_t>(qGreen(rgb)), static_cast<std::uint8_t>(qBlue(rgb)));
         const auto actual = session->snapshot().desktopOrigin ? point + *session->snapshot().desktopOrigin : point;
+        static const auto hex = sampleShortcut(::Qt::Key_H).toString(QKeySequence::NativeText);
+        static const auto rgbKey = sampleShortcut(::Qt::Key_R).toString(QKeySequence::NativeText);
+        static const auto cmyk = sampleShortcut(::Qt::Key_K).toString(QKeySequence::NativeText);
+        static const auto positionKey = sampleShortcut(::Qt::Key_P).toString(QKeySequence::NativeText);
         const std::array text{
-            QStringLiteral("HEX (Ctrl+H): #%1%2%3").arg(qRed(rgb), 2, 16, QChar(u'0')).arg(qGreen(rgb), 2, 16, QChar(u'0')).arg(qBlue(rgb), 2, 16, QChar(u'0')).toUpper(),
-            QStringLiteral("RGB (Ctrl+R): %1,%2,%3").arg(qRed(rgb)).arg(qGreen(rgb)).arg(qBlue(rgb)),
-            QStringLiteral("CMYK (Ctrl+K): %1,%2,%3,%4").arg(cyan).arg(magenta).arg(yellow).arg(black),
-            QStringLiteral("%1 (Ctrl+P): %2,%3").arg(session->snapshot().desktopOrigin ? QStringLiteral("POS") : label(translator, "capture.sourcePosition"))
-                .arg(actual.x()).arg(actual.y())};
+            QStringLiteral("HEX (%1): #%2%3%4").arg(hex).arg(qRed(rgb), 2, 16, QChar(u'0')).arg(qGreen(rgb), 2, 16, QChar(u'0')).arg(qBlue(rgb), 2, 16, QChar(u'0')).toUpper(),
+            QStringLiteral("RGB (%1): %2,%3,%4").arg(rgbKey).arg(qRed(rgb)).arg(qGreen(rgb)).arg(qBlue(rgb)),
+            QStringLiteral("CMYK (%1): %2,%3,%4,%5").arg(cmyk).arg(cyan).arg(magenta).arg(yellow).arg(black),
+            QStringLiteral("%1 (%2): %3,%4").arg(session->snapshot().desktopOrigin ? QStringLiteral("POS") : label(translator, "capture.sourcePosition"))
+                .arg(positionKey).arg(actual.x()).arg(actual.y())};
         painter.setPen(::Qt::white);
         for (std::size_t i = 0; i < text.size(); ++i)
             painter.drawText(QRectF(x + 8, y + imageHeight + 6 + static_cast<int>(i) * metrics.height(),
@@ -554,7 +572,12 @@ Capture::Failure CaptureWindow::showSnapshot(Capture::Snapshot snapshot, Capture
         showing.reserve(state_->surfaces.size());
         for (const auto& surface : state_->surfaces) showing.emplace_back(surface.get());
         for (const auto& surface : showing) {
+#ifdef Q_OS_MACOS
+            if (surface) Platform::MacOS::prepareCaptureOverlay(surface->windowHandle());
+            if (surface) surface->show();
+#else
             if (surface) surface->showFullScreen();
+#endif
             if (!lifetime || !surface || !surface->isVisible())
                 return {Capture::Failure::Code::Cancelled, 0, {}};
         }
@@ -573,6 +596,11 @@ Capture::Failure CaptureWindow::showSnapshot(Capture::Snapshot snapshot, Capture
     for (const auto& surface : state_->surfaces)
         if (surface->sourceViewport().contains(source.cursor)) active = surface.get();
     const QPointer<Surface> activating(active);
+#ifdef Q_OS_MACOS
+    Platform::MacOS::activateCaptureWindow(active->windowHandle());
+    if (!lifetime || !activating || !activating->isVisible())
+        return {Capture::Failure::Code::Cancelled, 0, {}};
+#endif
     active->activateWindow();
     if (!lifetime || !activating || !activating->isVisible())
         return {Capture::Failure::Code::Cancelled, 0, {}};

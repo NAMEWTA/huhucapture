@@ -5,6 +5,9 @@
 #include "capture/ScrollAccumulator.h"
 #include "core/ImagePreview.h"
 #include "platform/NativeScrollSource.h"
+#ifdef Q_OS_MACOS
+#include "platform/macos/MacCapture.h"
+#endif
 #include "platform/WindowActivation.h"
 #include "recording/FramePixels.h"
 #include "recording/PlatformRecording.h"
@@ -72,11 +75,15 @@ public:
     QRectF selected;
     QString label;
     QPointF pointer;
-    std::function<void()> start, cancel;
+    std::function<void(::Qt::KeyboardModifiers)> start;
+    std::function<void()> cancel;
     bool hovered{}, outline{};
     ScrollStartSurface(Capture::ScreenBinding screen, QRect source)
         : QWidget(nullptr, ::Qt::Tool | ::Qt::FramelessWindowHint | ::Qt::WindowStaysOnTopHint | ::Qt::BypassWindowManagerHint | ::Qt::NoDropShadowWindowHint), binding(std::move(screen))
     {
+#ifdef Q_OS_MACOS
+        setAttribute(::Qt::WA_MacAlwaysShowToolWindow);
+#endif
         setObjectName(QStringLiteral("scrollStartSurface")); setAttribute(::Qt::WA_TranslucentBackground);
         setAttribute(::Qt::WA_ShowWithoutActivating); setMouseTracking(true); setFocusPolicy(::Qt::StrongFocus);
         setScreen(binding.screen); setGeometry(binding.logicalGeometry.toAlignedRect());
@@ -116,13 +123,13 @@ public:
     {
         if (event->button() == ::Qt::RightButton) { const auto callback = cancel; if (callback) callback(); return; }
         if (event->button() == ::Qt::LeftButton && selected.contains(event->position())) {
-            const auto callback = start; if (callback) callback();
+            const auto callback = start; if (callback) callback(event->modifiers());
         }
     }
     void keyPressEvent(QKeyEvent* event) override
     {
         if (event->key() == ::Qt::Key_Escape && cancel) { const auto callback = cancel; callback(); return; }
-        if ((event->key() == ::Qt::Key_Space || event->key() == ::Qt::Key_Return) && hovered && start) { const auto callback = start; callback(); return; }
+        if ((event->key() == ::Qt::Key_Space || event->key() == ::Qt::Key_Return) && hovered && start) { const auto callback = start; callback(event->modifiers()); return; }
         QWidget::keyPressEvent(event);
     }
 };
@@ -166,6 +173,9 @@ public:
     ScrollWindow() : QWidget(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint)
     {
         namespace toolbar = ui::ToolbarControls;
+#ifdef Q_OS_MACOS
+        setAttribute(::Qt::WA_MacAlwaysShowToolWindow);
+#endif
         setObjectName(QStringLiteral("scrollCaptureWindow")); setWindowTitle(QStringLiteral("huhucapture · Scrolling capture"));
         setFocusPolicy(Qt::StrongFocus); ui::DesktopTheme::apply(this);
         auto* layout = new QVBoxLayout(this); layout->setContentsMargins(0, 0, 0, 0); layout->setSpacing(0);
@@ -231,28 +241,38 @@ bool delay(std::stop_token stop, std::chrono::milliseconds duration)
     std::unique_lock lock(mutex); wake.wait_for(lock, stop, duration, [] { return false; });
     return !stop.stop_requested();
 }
+enum class NativeScrollMode { Automatic, Manual, PermissionDenied };
+std::uintptr_t controlId(WId native)
+{
+#ifdef Q_OS_MACOS
+    return Platform::MacOS::windowId(static_cast<std::uintptr_t>(native));
+#else
+    return static_cast<std::uintptr_t>(native);
+#endif
+}
+
 ScrollResult runScroll(QRect region, std::unique_ptr<Core::FrameSource> stream,
     std::stop_token stop, std::function<void(Progress)> progress,
     std::shared_ptr<Core::CaptureControls> controls, std::optional<SourceContract> expectedSource,
-    const QColorSpace& colorSpace)
+    const QColorSpace& colorSpace, NativeScrollMode mode)
 {
     struct StopSource {
         std::unique_ptr<Core::FrameSource>& source;
         ~StopSource() { if (source) source->stopAndWait(); }
     } stopSource{stream};
-    const bool manual = static_cast<bool>(stream);
+    bool manual = stream || mode != NativeScrollMode::Automatic;
     std::unique_ptr<Platform::NativeScrollSource> native;
-    if (!manual) native = std::make_unique<Platform::NativeScrollSource>(region.x(), region.y(), region.width(), region.height(), stop, std::move(controls));
+    if (!stream) native = std::make_unique<Platform::NativeScrollSource>(region.x(), region.y(), region.width(), region.height(), stop, std::move(controls));
     const auto layout = Core::pixelLayout(region.width(), region.height(), 4);
     if (!layout || layout->bytes > 512ull * 1024 * 1024) return {{}, QStringLiteral("The scrolling region exceeds the pixel budget"), true};
     std::vector<std::uint8_t> normalized, preview;
-    if (manual) normalized.resize(layout->bytes);
+    if (stream) normalized.resize(layout->bytes);
     const Recording::PixelRegion selection{region.x(), region.y(), region.width(), region.height()};
     std::optional<std::pair<int, int>> sourceSize;
     std::span<const std::uint8_t> frame;
     QString error;
     auto read = [&](bool first) -> bool {
-        if (!manual) {
+        if (native) {
             const auto captured = native->capture();
             if (stop.stop_requested()) return false;
             if (!captured) { error = QString::fromStdString(native->error()); return false; }
@@ -299,12 +319,17 @@ ScrollResult runScroll(QRect region, std::unique_ptr<Core::FrameSource> stream,
     };
     bool failed{}; QString detail;
     try {
-      publish(manual ? QStringLiteral("long.manualCapturing") : QStringLiteral("long.capturing"));
+      publish(mode == NativeScrollMode::PermissionDenied ? QStringLiteral("long.macManualFallback") :
+          manual ? QStringLiteral("long.manualCapturing") : QStringLiteral("long.capturing"));
       auto wait = 88ms; bool wheel = !manual;
       while (delay(stop, wait)) {
         if (wheel) {
             const auto input = native->scroll();
             if (stop.stop_requested()) break;
+            if (input == Platform::ScrollInputResult::PermissionDenied) {
+                manual = true; wheel = false;
+                publish(QStringLiteral("long.macManualFallback")); continue;
+            }
             if (input == Platform::ScrollInputResult::PointerOutsideTarget) {
                 publish(QStringLiteral("long.pointerPaused")); wait = 500ms; continue;
             }
@@ -358,6 +383,7 @@ struct ScrollController::State {
     Capture::ActionRequest selection;
     QRect region;
     quint64 generation{}, outputToken{};
+    NativeScrollMode scrollMode{NativeScrollMode::Automatic};
     bool running{}, manual{}, preparing{}, closing{}, stopping{}, outputPending{}, wasBusy{};
     bool sourceInvalid{}, sourceReady{}, shutdownReported{}, guardingControls{}, externalStopAvailable{};
     bool waitingRefresh{}, refreshStarted{}, nativePending{}, activationPending{};
@@ -385,6 +411,8 @@ struct ScrollController::State {
         struct Entry { const char* key; const char* fallback; };
         static constexpr std::array entries{
             Entry{"long.ready", "Press Start to capture the selected region. Save or copy keeps the last complete image."},
+            Entry{"long.macReady", "Start for manual scrolling. Shift+Start for automatic scrolling (requires Accessibility)."},
+            Entry{"long.macManualFallback", "Automatic scrolling needs Accessibility permission. Scroll manually to continue."},
             Entry{"long.manualReady", "Press Start, scroll the authorized source manually, then use the available finish action."},
             Entry{"long.authorize", "Choose one screen or window to share, then select the scrolling region in that authorized image."},
             Entry{"long.capturing", "Capturing. Moving the pointer to another window pauses automatic scrolling."},
@@ -464,13 +492,13 @@ struct ScrollController::State {
     {
         if (!guardingControls || !controls || !view || !view->windowHandle() || !view->windowHandle()->handle()) return false;
         auto snapshot = std::make_shared<Core::CaptureControlSnapshot>();
-        snapshot->surfaces.push_back({static_cast<std::uintptr_t>(view->winId()), view->captureHidden ?
+        snapshot->surfaces.push_back({controlId(view->winId()), view->captureHidden ?
             Core::CaptureControlPlacement::Hidden : view->windowHandle()->property("huhuCaptureExcluded").toBool() ?
                 Core::CaptureControlPlacement::Excluded : Core::CaptureControlPlacement::Outside});
         for (const auto& surface : surfaces) {
             auto* native = surface->windowHandle();
             if (!native || !native->handle()) return false;
-            snapshot->surfaces.push_back({static_cast<std::uintptr_t>(native->winId()), !surface->isVisible() ?
+            snapshot->surfaces.push_back({controlId(native->winId()), !surface->isVisible() ?
                 Core::CaptureControlPlacement::Hidden : native->property("huhuCaptureExcluded").toBool() ?
                     Core::CaptureControlPlacement::Excluded : Core::CaptureControlPlacement::Outside});
         }
@@ -621,9 +649,15 @@ struct ScrollController::State {
             startWorker();
         }
     }
-    void start()
+    void start([[maybe_unused]] Qt::KeyboardModifiers modifiers)
     {
         if (!view || running || preparing || closing || sourceInvalid || outputPending || (manual && !sourceReady)) return;
+#ifdef Q_OS_MACOS
+        scrollMode = NativeScrollMode::Manual;
+        if (!manual && modifiers.testFlag(Qt::ShiftModifier))
+            scrollMode = Platform::MacOS::requestAutomaticScrolling() ? NativeScrollMode::Automatic :
+                NativeScrollMode::PermissionDenied;
+#endif
         preparing = true; stop = {}; interruption.clear();
         if (!prepareControls()) return;
         waitingRefresh = manual; nativePending = !manual; refreshStarted = false;
@@ -677,14 +711,14 @@ struct ScrollController::State {
         watcher->setFuture(QtConcurrent::run(&pool,
             [selected = region, source = std::move(reader), token = stop.get_token(),
                 controlState = controls, contract = sourceContract, mailbox = progressMailbox,
-                colorSpace = image.colorSpace()]() mutable {
+                colorSpace = image.colorSpace(), mode = scrollMode]() mutable {
                 struct CloseProgress {
                     std::shared_ptr<Detail::ScrollProgressMailbox>& mailbox;
                     ~CloseProgress() { mailbox->close(); }
                 } close{mailbox};
                 return runScroll(selected, std::move(source), token,
                     [mailbox](Progress progress) { mailbox->publish(std::move(progress)); },
-                    std::move(controlState), contract, colorSpace);
+                    std::move(controlState), contract, colorSpace, mode);
             }));
     }
     void authorize()
@@ -832,7 +866,11 @@ bool ScrollController::begin(const Capture::ActionRequest& request, QWidget* par
     view->resize((std::max)(ui::ToolbarControls::buttonSize + 2, (std::min)(240, work.width())),
         (std::max)(120, (std::min)(360, work.height())));
     view->dimensions->setText(QStringLiteral("%1 × %2 px").arg(request.image.width()).arg(request.image.height()));
+#ifdef Q_OS_MACOS
+    state_->status(QStringLiteral("long.macReady"));
+#else
     state_->status(QStringLiteral("long.ready"));
+#endif
     view->dismiss = [this] { state_->close(); };
     view->placementLost = [this] {
         if (!state_->guardingControls || !state_->view) return;
@@ -840,7 +878,7 @@ bool ScrollController::begin(const Capture::ActionRequest& request, QWidget* par
         if (!state_->externalStopAvailable)
             state_->preparationFailed(state_->text(u"capture.stopUnavailable", QStringLiteral("The scrolling controls cannot remain safely accessible.")));
     };
-    connect(view->start, &QToolButton::clicked, this, [this] { state_->start(); });
+    connect(view->start, &QToolButton::clicked, this, [this] { state_->start(QApplication::keyboardModifiers()); });
     connect(view->stop, &QToolButton::clicked, this, [this] { finish(); });
     connect(view->pin, &QToolButton::clicked, this, [this] { state_->output(ui::OutputIntent::Pin); });
     connect(view->copy, &QToolButton::clicked, this, [this] { state_->output(ui::OutputIntent::Clipboard); });
@@ -860,7 +898,7 @@ bool ScrollController::begin(const Capture::ActionRequest& request, QWidget* par
         if (!binding.screen || binding.logicalGeometry != QRectF(binding.screen->geometry()) ||
             !binding.sourcePixels.intersects(request.sourceRect)) continue;
         auto surface = std::make_unique<ScrollStartSurface>(binding, request.sourceRect);
-        surface->start = [this] { state_->start(); };
+        surface->start = [this](Qt::KeyboardModifiers modifiers) { state_->start(modifiers); };
         surface->cancel = [this] { state_->close(); };
         surface->installEventFilter(this); surface->winId(); state_->protect(surface->windowHandle()); surface->show();
         state_->surfaces.push_back(std::move(surface));
