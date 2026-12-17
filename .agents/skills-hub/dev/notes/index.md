@@ -13,3 +13,4 @@
 | 单实例激活和退出 | 主实例处理激活后崩溃、对端未获回执或 Darwin 端点过长 | [套接字生命周期与复现](errors/qt-ipc-lifetime.md) |
 | 关于页下载更新 | 应用内下载中断、续传校验失败或该版本缺少 Mac 包 | [更新服务诊断](errors/qt-update-download.md) |
 | 绘画工具栏展开 | 选择工具后图片被挤压、出现双向滚动条或放大位置跳动 | [窗口与视口回归](context/editor-history.md#绘画工具栏与画布视口) |
+| 录制后时长偏短 | 可变采集间隔、静音场景与 MP4 尾帧 | [时间戳与容器时长](context/performance-acceptance.md#可变帧间隔的-mp4-时长) |

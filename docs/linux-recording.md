@@ -14,7 +14,7 @@ Linux 软件编码器接收会话提供的画面和音频。共享 `LiveCaptureS
 
 视频输入为已完成 crop/旋转的 opaque 8 位 BGRA 或 RGBA。支持有界的 padded/负 stride，调用返回后不再持有来源 lease。HDR、未支持的 gamut、有限范围 RGB、半透明和不匹配的帧大小会显式失败。swscale 实际执行 full-range RGB 到 BT.709 矩阵、limited-range YUV420 转换；保留明确的 sRGB/BT.709 transfer，未标注的桌面 RGB 沿用现有未管理 sRGB 合同，不宣称完成 HDR tone mapping 或色域转换。第一帧 PTS 必须为零，随后 PTS 严格递增且不与上一帧显式 duration 重叠；时基固定为 100 ns。
 
-libx264 当前使用 `veryfast`、CRF 18、2 个线程、10 帧 lookahead、最多 2 个 B 帧和两秒 GOP。帧对象通过 `av_frame_make_writable` 隔离编码器可能保留的引用，设置 `AV_CODEC_FLAG_FRAME_DURATION` 并传入真实 duration。停止时真正 drain 到 EOF 后写 MP4 trailer。这些参数有实际短媒体正确性证据，尚无双平台画质、能耗、4K 或长录制性能达标结论。
+libx264 当前使用 `veryfast`、CRF 18、2 个线程、10 帧 lookahead 和两秒 GOP。实时录制使用可变帧间隔，禁用 B 帧重排，以便 MP4 的解码时间表保留采集停顿及末帧时长。固定帧间隔的编码器调用仍支持最多 2 个 B 帧。帧对象通过 `av_frame_make_writable` 隔离编码器可能保留的引用，设置 `AV_CODEC_FLAG_FRAME_DURATION` 并传入真实 duration。停止时真正 drain 到 EOF 后写 MP4 trailer。这些参数有实际短媒体正确性证据，尚无双平台画质、能耗、4K 或长录制性能达标结论。
 
 可选音频是已经完成源时钟对齐、混音和设备重采样的有限 interleaved float PCM，支持 44.1/48 kHz、单声道或双声道。输入以从零开始的连续 sample index 标识；缺样本、重复、非有限数或选择音频却没有实际样本都会失败，不自动造静音。swresample 此处只做同采样率 float packed 到 planar 格式转换，native AAC 以 192 kbit/s 编码；最后不足一个 AAC frame 的真实输入由固定编码器的 `SMALL_LAST_FRAME` 能力处理。设备采集、loopback、麦克风、同时混音和真实 A/V clock 校正属于来源层，不能由这项 codec 测试代替。
 

@@ -53,7 +53,7 @@ Windows 原生 probe 使用独立 FFmpeg 有理数换算检查：`E <= T`、前�
 
 ## 软件编码和音画时间
 
-[`SoftwareMp4Recording`](../src/recording/SoftwareMp4Recording.cpp) 只编排来源、实际时间和停止，编码与文件写入由唯一的 [`Mp4Encoder`](../src/services/media/Mp4Encoder.cpp) 承担，不调用外部录屏或编码命令。共享 Linux 软件配置为 libx264、YUV420P、veryfast、CRF 18、最多两个 B 帧；排空检查保留真实重排与 AAC 尾样本，不改变 Windows MF 编码器。RGB 转 YUV 使用明确的 BT.709 矩阵和视频范围，并保留可映射的源 primaries / transfer 标签。
+[`SoftwareMp4Recording`](../src/recording/SoftwareMp4Recording.cpp) 只编排来源、实际时间和停止，编码与文件写入由唯一的 [`Mp4Encoder`](../src/services/media/Mp4Encoder.cpp) 承担，不调用外部录屏或编码命令。Linux 和 Mac 的软件编码使用 libx264、YUV420P、veryfast 和 CRF 18。实时采集按实际时间戳写入，禁用 B 帧重排，避免采集间隔不均时缩短 MP4 音视频时间线。固定间隔的编码测试仍覆盖最多两个 B 帧和 AAC 尾样本。Windows 使用 MF 编码器。RGB 转 YUV 使用明确的 BT.709 矩阵和视频范围，并保留可映射的源 primaries / transfer 标签。
 
 视频时间来自单调时钟，帧 duration 由下一次实际捕获时刻决定，最后一帧补至实际停止时刻。慢帧不会通过 `frame_index / fps` 压缩录制时间。当前真实 codec 测试包含每帧约 90 ms 的受控慢来源，检查 450 ms 的录制仍保留约 450 ms 的容器时间，并且所有已提交帧连同最后一帧都能完整解码。
 

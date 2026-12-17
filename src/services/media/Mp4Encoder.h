@@ -27,6 +27,8 @@ struct Mp4EncoderOptions {
     std::uint64_t maximumQueuedAudioBytes{16ull * 1024 * 1024};
     std::uint64_t maximumOutputBytes{32ull * 1024 * 1024 * 1024};
     bool preferHardware{};
+    // Capture intervals can change when a source or its worker stalls.
+    bool variableFrameRate{};
 };
 
 struct Mp4EncoderStatistics {

@@ -123,6 +123,7 @@ BackendResult runSoftwareMp4Recording(const BackendRequest& request, Platform::F
             Media::Mp4EncoderOptions options;
             options.width = request.region.width; options.height = request.region.height;
             options.framesPerSecond = request.framesPerSecond;
+            options.variableFrameRate = true;
             options.maximumFrameBytes = request.maximumFrameBytes;
             options.maximumQueuedAudioBytes = request.maximumQueuedAudioBytes;
 #ifdef __APPLE__

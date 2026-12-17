@@ -259,6 +259,40 @@ void encode(media::MediaArchiveService& archive, unsigned frames, bool withAudio
     std::cout << "PASS actual " << (hardware ? "VideoToolbox" : preferHardware ? "libx264 fallback" : "libx264")
         << "/native AAC, frames=" << frames << ", audio samples=" << samples << ", strict tail/timeline/colors and archive\n";
 }
+void variableIntervals(media::MediaArchiveService& archive)
+{
+    auto file = staging(archive);
+    media::Mp4EncoderOptions options{width, height};
+    options.variableFrameRate = true;
+    media::Mp4Encoder encoder(options, writer(file));
+    // Hold the same frame across a stalled capture, then stop shortly
+    // after the next frame. No wall-clock delays or scheduler assumptions.
+    constexpr std::array<int64_t, 6> times{0, 330000, 670000, 1000000, 2800000, 3000000};
+    for (unsigned i = 0; i + 1 < times.size(); ++i)
+        require(encoder.addBgra(bgra(i), stride, core::MediaTime(times[i]), core::MediaTime(times[i + 1] - times[i])),
+            "Submit irregular capture intervals");
+    require(encoder.finish().canArchive(), "Finalize variable-rate video");
+    const auto decoded = media::inspectVideo(file.path());
+    require(!decoded.failure && decoded.frames == times.size() - 1, "Decode all actual variable-rate frames");
+    struct Input {
+        AVFormatContext* format{};
+        AVPacket* packet{av_packet_alloc()};
+        ~Input() { av_packet_free(&packet); avformat_close_input(&format); }
+    } input;
+    const auto filename = file.path().toUtf8();
+    checked(avformat_open_input(&input.format, filename.constData(), nullptr, nullptr), "Open irregular MP4");
+    require(input.packet && input.format->nb_streams == 1, "Only the requested video track is present");
+    const auto* stream = input.format->streams[0];
+    require(av_rescale_q(stream->duration, stream->time_base, mediaTimeBase) == times.back(),
+        "The MP4 track covers the full interval after a capture stall");
+    for (unsigned i = 0; i + 1 < times.size(); ++i) {
+        checked(av_read_frame(input.format, input.packet), "Read irregular sample");
+        require(av_rescale_q(input.packet->pts, stream->time_base, mediaTimeBase) == times[i] &&
+            av_rescale_q(input.packet->duration, stream->time_base, mediaTimeBase) == times[i + 1] - times[i],
+            "Each frame retains the real presentation interval including the short tail");
+        av_packet_unref(input.packet);
+    }
+}
 void negativeStride(media::MediaArchiveService& archive)
 {
     for (const auto pixelFormat : {core::FramePixelFormat::Bgra8, core::FramePixelFormat::Rgba8}) {
@@ -498,6 +532,7 @@ int main(int argc, char** argv)
         encode(archive, 31, true, 48000, 2, true);
         wideDesktop(archive);
 #endif
+        variableIntervals(archive);
         negativeStride(archive);
         rejection(archive);
         ioAndIdentity(archive);

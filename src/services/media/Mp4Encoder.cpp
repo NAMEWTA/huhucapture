@@ -225,7 +225,10 @@ struct Mp4Encoder::State {
         video->framerate = AVRational{static_cast<int>(options.framesPerSecond), 1};
         video->sample_aspect_ratio = AVRational{1, 1};
         video->gop_size = static_cast<int>(options.framesPerSecond * 2);
-        video->max_b_frames = 2;
+        // MP4 derives the sample table from successive DTS values and the
+        // final packet duration. With irregular PTS, x264 reordering can make
+        // that final decode interval differ from the last display interval.
+        video->max_b_frames = options.variableFrameRate ? 0 : 2;
         video->thread_count = 2;
         video->color_primaries = AVCOL_PRI_BT709;
         video->color_trc = transfer(format);
