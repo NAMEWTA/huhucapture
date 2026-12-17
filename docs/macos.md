@@ -20,7 +20,7 @@ open /Applications/huhucapture.app --args --auto-start
 
 ## 本地构建
 
-需要 Apple Silicon 原生终端、支持 C++20 与 macOS 15 API 的 Apple Clang、Command Line Tools 或 Xcode、Git、Python 3.11+、pkg-config、rustup。参考环境为 M5、macOS 26.6.2、Apple Clang 21、Python 3.12。下面从仓库根目录和空的依赖目录开始。编解码源码恢复脚本拒绝覆盖非空工作区。已构建的同版本依赖可直接复用。
+需要 Apple Silicon 原生终端、支持 C++20 与 macOS 15 API 的 Apple Clang、Command Line Tools 或 Xcode、Git、Python 3.11+、pkg-config、rustup。参考环境为 M5、macOS 26.6.2、Apple Clang 21、Python 3.12。macOS 15 构建机请选用 Xcode 26.3（可在终端设置 `export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer`）。默认 Xcode 16.4 的标准库缺少项目使用的 `std::stop_token`。下面从仓库根目录和空的依赖目录开始。编解码源码恢复脚本拒绝覆盖非空工作区。已构建的同版本依赖可直接复用。
 
 ```sh
 python3 -m venv .deps/env
