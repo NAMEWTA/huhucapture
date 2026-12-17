@@ -113,6 +113,7 @@
         "archivePrefix": "musl-1.2.6",
         "sourceArchive": {
           "url": "https://musl.libc.org/releases/musl-1.2.6.tar.gz",
+          "mirror": "https://sources.buildroot.net/musl/musl-1.2.6.tar.gz",
           "sha256": "d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a",
           "maximumBytes": 268435456,
           "sha1": "d52bd74e07ae3d4057787585753580fc7479289f"

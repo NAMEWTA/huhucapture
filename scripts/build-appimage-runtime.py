@@ -63,10 +63,26 @@ def new_path(path):
 
 def fetch_archive(pin, path, recorder, environment):
     spec = pin['sourceArchive']
-    recorder.run(['curl', '--proto', '=https', '--proto-redir', '=https', '--fail', '--location',
-                  '--retry', '3', '--retry-delay', '2', '--connect-timeout', '30', '--max-time', '600',
-                  '--max-filesize', str(spec.get('maximumBytes', spec.get('size', 256 * 1024**2))),
-                  '--output', str(path), spec['url']], cwd=path.parent, env=environment)
+    curl = ['curl', '--proto', '=https', '--proto-redir', '=https', '--fail', '--location',
+            '--retry', '3', '--retry-delay', '2', '--connect-timeout', '30', '--max-time', '600',
+            '--max-filesize', str(spec.get('maximumBytes', spec.get('size', 256 * 1024**2))),
+            '--output', str(path)]
+    command = [*curl, spec['url']]
+    if 'mirror' in spec:
+        mirror = spec['mirror']
+        bundle.require(mirror.startswith('https://') and mirror.endswith('/' + spec['url'].split('/')[-1]),
+                       'Expected a pinned HTTPS mirror of the same source archive')
+        # One recorded fetch, including both URLs and curl diagnostics. Pass
+        # arguments verbatim and only switch hosts for transport failures.
+        fetch = '''primary=$1; mirror=$2; shift 2
+"$@" "$primary" && exit 0
+status=$?
+case "$status" in
+  6|7|18|28|35|52|55|56) echo "Retrying transport failure $status via $mirror" >&2; exec "$@" "$mirror" ;;
+  *) exit "$status" ;;
+esac'''
+        command = ['sh', '-c', fetch, 'fetch-archive', spec['url'], mirror, *curl]
+    recorder.run(command, cwd=path.parent, env=environment)
     bundle.require(bundle.digest(path) == spec['sha256'] and
                    ('size' not in spec or path.stat().st_size == spec['size']),
                    'The original runtime/toolchain source archive differs from its exact pin')

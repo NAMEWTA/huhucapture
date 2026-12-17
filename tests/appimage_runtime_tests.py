@@ -27,6 +27,37 @@ HEADER_LICENSES = runpy.run_path(str(ROOT / 'build/package/linux_header_licenses
 
 
 class ProfileTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'posix', 'Linux runtime source fetch')
+    def test_archive_mirror_only_on_transport_failure(self):
+        _, _, profile = HELPER['profile']()
+        pin = copy.deepcopy(profile['sources']['appimage-musl'])
+        archive = pin['sourceArchive']
+        archive.update(sha256=hashlib.sha256(b'original').hexdigest(), sha1=hashlib.sha1(b'original').hexdigest())
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            curl = root / 'curl'
+            curl.write_text("""#!/bin/sh
+while [ "$1" != --output ]; do shift; done
+echo "$3" >> requests
+if [ "$3" = "$PRIMARY" ]; then printf partial > "$2"; exit "$FAULT"; fi
+printf original > "$2"
+""")
+            curl.chmod(0o755)
+            log = root / 'requests'
+            recorder = mock.Mock()
+            recorder.run.side_effect = subprocess.check_call
+            env = dict(os.environ, PATH=folder+os.pathsep+os.environ['PATH'], PRIMARY=archive['url'], FAULT='28')
+            fetch = BUILDER['fetch_archive']
+            path = root / 'archive'
+            fetch(pin, path, recorder, env)
+            self.assertEqual(log.read_text().splitlines(), [archive['url'], archive['mirror']])
+            self.assertEqual(path.read_bytes(), b'original')
+            for failure, error in [('0', ValueError), ('60', subprocess.CalledProcessError)]:
+                log.unlink()
+                with self.assertRaises(error):
+                    fetch(pin, path, recorder, dict(env, FAULT=failure))
+                self.assertEqual(log.read_text().splitlines(), [archive['url']])
+
     def test_original_header_license_object_chain_and_texts_are_fixed(self):
         pin=BUNDLE.read_json(ROOT/'build/package/dependencies.lock.json')['runtimeSourceBuild']['sources'][HEADERS['COMPONENT']]
         original=HEADER_LICENSES['validate_profile'](HEADERS['COMPONENT'],pin,'linux',ROOT)

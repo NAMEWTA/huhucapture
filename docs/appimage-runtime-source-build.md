@@ -38,6 +38,10 @@ lock and the original development packaging route remains available.
 
 Full URLs, archive SHA256/SHA1 values, release tag objects and patch SHA256
 values are in `build/package/dependencies.lock.json`.
+If the upstream musl download encounters a transport failure, the recorded
+fetch can use the locked Buildroot mirror. Both paths must pass the same
+archive checks before extraction. Certificate validation and digest failures
+stop the build.
 `third_party/appimage/source-reviews.json` and
 `third_party/appimage/toolchain-patches/upstream.json` retain the review origins.
 The actual build compares the patch bytes and canonical SHA1 records with the
