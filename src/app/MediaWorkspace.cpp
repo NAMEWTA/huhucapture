@@ -787,7 +787,8 @@ ui::EditorWindow* MediaWorkspace::openEditor(const QImage& image, bool pinned, Q
     auto ownedWindow = std::make_unique<ui::EditorWindow>();
     auto* window = ownedWindow.get();
     window->setAttribute(Qt::WA_DeleteOnClose);
-    window->setWindowFlag(Qt::WindowStaysOnTopHint, pinned);
+    // Keep the editor's stay-on-top hint for both entry points. Pin only
+    // changes whether successful output ends this editing session.
     window->setTranslator(state_->translator);
     if (const auto error = window->loadImage(image)) return nullptr;
     state_->bindEditorPreferences(window);

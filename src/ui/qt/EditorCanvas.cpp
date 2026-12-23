@@ -100,7 +100,7 @@ EditorCanvas::~EditorCanvas()
 {
     // Hide/unfocus the reusable input before destroying the history it borrows.
     disconnect(textEditor_, nullptr, this, nullptr);
-    editing_ = hovered_ = pressed_ = previousClickCreated_ = nullptr;
+    editing_ = selected_ = hovered_ = pressed_ = previousClickCreated_ = nullptr;
     textEditor_->removeEventFilter(this);
 }
 
@@ -132,7 +132,7 @@ void EditorCanvas::setTool(EditorTool tool)
     cancelPointerGesture();
     finishTextEditing();
     tool_ = tool;
-    hovered_ = nullptr;
+    selected_ = hovered_ = nullptr;
     hoverHandle_ = -1;
     numberWheelPreview_ = false;
     setCursor(tool == EditorTool::None ? ::Qt::ArrowCursor : ::Qt::CrossCursor);
@@ -167,7 +167,7 @@ void EditorCanvas::setInteractionEnabled(bool enabled)
     // without one, leaving the existing handles intact.
     if (enabled && paintedWhileDisabled_) {
         paintedWhileDisabled_ = false;
-        if (hovered_ || (panelVisible_ && document_->selectedAnnotation())) update();
+        if (hovered_ || selected_) update();
     }
     setCursor(enabled ? (tool_ == EditorTool::None ? ::Qt::ArrowCursor : ::Qt::CrossCursor) : ::Qt::ArrowCursor);
 }
@@ -275,9 +275,18 @@ void EditorCanvas::resolveHover(QPointF position)
         (tool_ == EditorTool::None ? ::Qt::ArrowCursor : ::Qt::CrossCursor));
 }
 
+void EditorCanvas::selectShape(EditorShape* shape)
+{
+    if (shape == selected_) return;
+    if (selected_) update(previewRegion(*selected_, EditorShape::Preview::Handles));
+    selected_ = shape;
+    if (selected_) update(previewRegion(*selected_, EditorShape::Preview::Handles));
+}
+
 void EditorCanvas::releaseBorrow(EditorShape* shape)
 {
     // Called during HistoryStack mutation: no recursive erase/undo here.
+    if (shape == selected_) selected_ = nullptr;
     if (shape == editing_) detachTextEditor();
     if (shape == hovered_) { hovered_ = nullptr; hoverHandle_ = -1; numberWheelPreview_ = false; }
     if (shape == pressed_) pressed_ = nullptr;
@@ -325,8 +334,9 @@ bool EditorCanvas::redo()
 bool EditorCanvas::deleteSelection()
 {
     if (!interactionEnabled_ || editing_ || pointerGestureActive()) return false;
-    if (hovered_) return removeShape(hovered_);
-    return panelVisible_ && deleteAnnotation(document_->selectedAnnotation());
+    // Preserve hover-to-delete when nothing was explicitly selected. Pointer
+    // motion never overrides the object the user just drew or clicked.
+    return !pureImage_ && removeShape(selected_ ? selected_ : hovered_);
 }
 bool EditorCanvas::deleteAnnotation(std::uint64_t number)
 {
@@ -336,6 +346,7 @@ bool EditorCanvas::deleteAnnotation(std::uint64_t number)
 bool EditorCanvas::selectAnnotation(std::uint64_t number, bool focusEditor)
 {
     if (!interactionEnabled_ || pointerGestureActive() || !document_->selectAnnotation(number)) return false;
+    selectShape(document_->findAnnotation(number));
     update();
     emit annotationSelected(number, focusEditor);
     return true;
@@ -549,9 +560,9 @@ void EditorCanvas::paintEvent(QPaintEvent* event)
         const auto zoom = static_cast<float>(zoom_);
         // The shared note editor keeps its selected region visible even when
         // the pointer has left the image. Hover handles pause during a drag.
-        if (panelVisible_)
-            if (auto* selected = document_->findAnnotation(document_->selectedAnnotation()); selected && selected != hovered_)
-                selected->paintHandles(painter, dpi, zoom);
+        if (!pointerGestureActive() && selected_ && selected_ != hovered_ &&
+            (!selected_->annotationModel() || panelVisible_))
+            selected_->paintHandles(painter, dpi, zoom);
         if (!pointerGestureActive() && hovered_ && !(numberWheelPreview_ && hovered_->tool() == EditorTool::Number))
             hovered_->paintHandles(painter, dpi, zoom);
     }
@@ -583,6 +594,7 @@ void EditorCanvas::mousePressEvent(QMouseEvent* event)
     setFocus(::Qt::MouseFocusReason);
     resolveHover(event->position());
     if (hovered_ && hovered_->textModel() && hoverHandle_ == static_cast<int>(Editor::TextHandle::Edit)) {
+        selectShape(hovered_);
         startTextEditing(hovered_);
         return;
     }
@@ -598,6 +610,7 @@ void EditorCanvas::mousePressEvent(QMouseEvent* event)
             if (!hovered_) { emit operationFailed({EditorFailure::Code::InvalidOperation}); return; }
             hoverHandle_ = -1;
         }
+        selectShape(hovered_);
         pressed_ = hovered_;
         pressed_->beginGesture(imagePoint(event->position()), hoverHandle_, event->modifiers().testFlag(::Qt::ShiftModifier));
         if (pressed_->textModel() && newlyCreated_) {
@@ -746,14 +759,15 @@ void EditorCanvas::keyPressEvent(QKeyEvent* event)
     const bool control = event->modifiers().testFlag(::Qt::ControlModifier);
 #ifdef Q_OS_MACOS
     if (event->matches(QKeySequence::Redo)) { redo(); event->accept(); return; }
-    if (event->key() == ::Qt::Key_Backspace) { deleteSelection(); event->accept(); return; }
 #endif
     if (control && event->key() == ::Qt::Key_Z) undo();
     else if (control && event->key() == ::Qt::Key_Y) redo();
     else if (control && event->key() == ::Qt::Key_C) emit outputRequested(OutputIntent::Clipboard);
     else if (control && event->key() == ::Qt::Key_S) emit outputRequested(OutputIntent::SaveAs);
     else if (event->key() == ::Qt::Key_Return || event->key() == ::Qt::Key_Enter) emit outputRequested(OutputIntent::Clipboard);
-    else if (event->key() == ::Qt::Key_Delete) deleteSelection();
+    else if (event->key() == ::Qt::Key_Delete || event->key() == ::Qt::Key_Backspace) {
+        if (!event->isAutoRepeat()) deleteSelection();
+    }
     else if (event->key() == ::Qt::Key_Escape) emit closeRequested();
     else { event->ignore(); return; }
     event->accept();

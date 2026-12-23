@@ -106,6 +106,7 @@ private:
     Editor::EditorPoint imagePoint(QPointF point) const noexcept;
     bool insideImage(QPointF point) const noexcept;
     void resolveHover(QPointF point);
+    void selectShape(EditorShape* shape);
     void releaseBorrow(EditorShape* shape);
     bool removeShape(EditorShape* shape);
     QRegion previewRegion(const EditorShape& shape, EditorShape::Preview part = EditorShape::Preview::All) const;
@@ -124,7 +125,7 @@ private:
     EditorTool tool_{EditorTool::None};
     EditorTranslator translator_;
     QPlainTextEdit* textEditor_{};
-    EditorShape *hovered_{}, *pressed_{}, *editing_{}, *previousClickCreated_{};
+    EditorShape *selected_{}, *hovered_{}, *pressed_{}, *editing_{}, *previousClickCreated_{};
     int hoverHandle_{-1};
     bool newlyCreated_{}, dragged_{}, interactionEnabled_{true}, pureImage_{}, panelVisible_{}, numberWheelPreview_{};
     bool paintedWhileDisabled_{};

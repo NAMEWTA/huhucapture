@@ -165,6 +165,11 @@ void workspaceJourneys(const QString& root)
     workspace.setTranslator([&](QStringView key) { return language.text(key); });
     QImage source(80, 60, QImage::Format_ARGB32); source.fill(QColor(7, 77, 177, 210));
     source.setPixelColor(1, 2, QColor(0, 0, 0, 0));
+    QPointer<ui::EditorWindow> ordinary = workspace.openEditor(source, false);
+    require(ordinary && ordinary->isVisible() && ordinary->windowFlags().testFlag(Qt::WindowStaysOnTopHint),
+        "The normal Edit route requests staying above ordinary windows, independently of Pin");
+    ordinary->close();
+    waitFor([&] { return !ordinary; }, "Ordinary editing still closes explicitly");
     QPointer<ui::EditorWindow> editor = workspace.openEditor(source, true);
     require(editor, "Create actual shared pinned editor");
     unsigned completions{}; ui::OutputResult last{ui::OutputResult::Failed};

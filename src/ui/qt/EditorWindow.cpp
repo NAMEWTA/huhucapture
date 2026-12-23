@@ -342,7 +342,7 @@ EditorWindow::EditorWindow(QWidget* parent)
 {
     setObjectName(QStringLiteral("editorWindow"));
 #ifdef Q_OS_MACOS
-    // A pinned image remains visible while the user works in another app.
+    // Keep an edit or pin visible while the user works in another app.
     setAttribute(::Qt::WA_MacAlwaysShowToolWindow);
 #endif
     auto chromeFont = QFontDatabase::systemFont(QFontDatabase::GeneralFont);
@@ -889,8 +889,9 @@ bool EditorWindow::eventFilter(QObject* watched, QEvent* event)
             requestOutput(OutputIntent::SaveAs); return true;
         }
         if (watched == state_->notes->list) {
-            if (key->key() == ::Qt::Key_Delete) {
-                state_->canvas->deleteAnnotation(state_->selectedNote); return true;
+            if (key->key() == ::Qt::Key_Delete || key->key() == ::Qt::Key_Backspace) {
+                if (!key->isAutoRepeat()) state_->canvas->deleteAnnotation(state_->selectedNote);
+                return true;
             }
             if (key->key() == ::Qt::Key_Return || key->key() == ::Qt::Key_Enter || key->key() == ::Qt::Key_F2) {
                 selectNote(state_->selectedNote, true); return true;

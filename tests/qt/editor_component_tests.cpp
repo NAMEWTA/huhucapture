@@ -233,6 +233,49 @@ void historyAndCaptureLoss()
     std::cout << "PASS nested hit testing, capture cancellation, resize preservation and both ID policies\n";
 }
 
+void keyboardDeletesSelectedDrawing()
+{
+    UIQ::EditorWindow window; load(window, pixels());
+    auto* canvas = window.canvas();
+    canvas->setTool(UIQ::EditorTool::Rectangle);
+    drag(*canvas, {35, 30}, {170, 145});
+    const auto* first = canvas->document().activeItems().front().get();
+    drag(*canvas, {275, 90}, {420, 220});
+    auto* focus = QApplication::focusWidget();
+    require(focus == canvas && canvas->document().activeCount() == 2,
+        "two rectangles drawn; the canvas owns keyboard input");
+    // Merely crossing the first rectangle must not retarget a destructive key.
+    sendMouse(*canvas, QEvent::MouseMove, canvas->sourceToView({35, 30}), Qt::NoButton, Qt::NoButton);
+    key(*focus, Qt::Key_Delete);
+    require(canvas->document().activeCount() == 1 && canvas->document().activeItems().front().get() == first,
+        "Delete removes the selected rectangle, not its hovered neighbour");
+
+    QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier, QString(), true);
+    QApplication::sendEvent(focus, &repeat);
+    require(canvas->document().activeCount() == 1, "holding Delete cannot consume the hovered neighbour");
+
+    click(*canvas, {35, 30});
+    QEvent leave(QEvent::Leave); QApplication::sendEvent(canvas, &leave);
+    key(*focus, Qt::Key_Backspace);
+    require(canvas->document().activeCount() == 0, "Backspace works after the pointer leaves the selected drawing");
+    key(*focus, Qt::Key_Delete);
+    require(canvas->document().activeCount() == 0, "an empty selection is a no-op");
+
+    canvas->setTool(UIQ::EditorTool::Annotation);
+    drag(*canvas, {50, 60}, {160, 150});
+    auto* note = window.findChild<QPlainTextEdit*>(QStringLiteral("annotationNoteEditor"));
+    require(note && note->hasFocus(), "new annotation focuses its note");
+    commit(*note, QStringLiteral("abc"));
+    key(*note, Qt::Key_Backspace);
+    require(note->toPlainText() == QStringLiteral("ab") && canvas->document().findAnnotation(1),
+        "Backspace belongs to text while the note has focus");
+    key(*note, Qt::Key_Escape);
+    require(canvas->hasFocus(), "Escape returns focus to canvas");
+    key(*canvas, Qt::Key_Backspace);
+    require(canvas->document().activeCount() == 0, "Backspace deletes the explicit annotation on canvas");
+    std::cout << "PASS persistent shape selection, both delete keys and native text ownership\n";
+}
+
 void windowDeactivation()
 {
     UIQ::EditorWindow window; load(window, pixels());
@@ -612,6 +655,10 @@ void partialPreviews()
     require(!canvas.renderExport(original), "Full overlapping export");
 
     for (const auto zoom : {.65, 1., 1.375, 2.}) {
+        // This is a hover-only paint check; the preceding drawing was selected
+        // explicitly and keeps its own handles when the pointer moves away.
+        canvas.setTool(Tool::None);
+        canvas.setTool(Tool::Rectangle);
         canvas.setZoom(zoom);
         hover({370, 12});
         settle();
@@ -853,7 +900,7 @@ int main(int argc, char** argv)
         const QFontInfo info(app.font());
         std::cout << "FONT " << info.family().toStdString() << " / " << info.pixelSize() << " px; QPA "
                   << QGuiApplication::platformName().toStdString() << '\n';
-        sourceOwnershipAndScale(); nineToolRendering(directory); historyAndCaptureLoss(); windowDeactivation();
+        sourceOwnershipAndScale(); nineToolRendering(directory); historyAndCaptureLoss(); keyboardDeletesSelectedDrawing(); windowDeactivation();
         textFocusAndToolbar(directory); notesAndOutput(directory); imageFrame(); zoomAndPureImage();
         hoverUpdates(); partialPreviews(); overlappingPreviews(); scaledPreviews(); selectionChromeAndWheel(); inlineNoteLayout(directory);
         std::cout << "PASS real Qt editor component contracts (physical multi-monitor/IME sessions remain separate acceptance)\n";

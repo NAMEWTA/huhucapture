@@ -353,9 +353,9 @@ void actualDesktop()
     waitFor([&] { return journey.completed == 2 && !journey.captureBusy() && journey.editors.size() == 1; },
         "Editor admission and presentation drain end the capture once");
     auto editor = journey.editors.back();
-    require(editor && editor->isVisible() && !editor->windowFlags().testFlag(Qt::WindowStaysOnTopHint) &&
+    require(editor && editor->isVisible() && editor->windowFlags().testFlag(Qt::WindowStaysOnTopHint) &&
         editor->canvas()->originalImage() == expected,
-        "Capture editing uses the shared editor and the actual selected image");
+        "Ordinary editing, like Pin, stays on top and shows the actual selected image");
     editor->close(); waitFor([&] { return !editor; }, "Closing the editor releases its owned view");
 
     selected = selectActual(journey, pattern);
