@@ -71,11 +71,7 @@ struct SettingsController::State {
     bool busy() const { return initializingShortcut || shortcutRequest != 0 || (stopping && !shortcutStopped); }
     QStringList requestedKeys() const
     { return Desktop::parseShortcut(store.value({QStringLiteral("shortcutKey"), QStringLiteral("cap")}).toString()); }
-    bool portalConfigured() const
-    {
-        return store.value({QStringLiteral("shortcutKey"), QStringLiteral("portal")}).toObject()
-            .value(QStringLiteral("configured")).toBool(false);
-    }
+    Desktop::ShortcutFailure startupShortcutFailure;
 };
 
 SettingsController::SettingsController(Config::SettingsStore& store, Localization::LanguageCatalog& catalog,
@@ -103,13 +99,11 @@ SettingsController::SettingsController(Config::SettingsStore& store, Localizatio
         state_->initializingShortcut = false;
         if (state_->stopping) { Q_EMIT busyChanged(busy()); finishShutdown(); return; }
         const auto effective = state_->shortcut.snapshot();
-        const auto keys = state_->requestedKeys();
-        if (effective.editing != Desktop::ShortcutEditing::Unavailable && !effective.registered &&
-            !state_->shortcutRequest && (!effective.portal || state_->portalConfigured())) {
-            if (keys.isEmpty()) Q_EMIT operationFailed(state_->catalog.text(u"shortcut.invalid"));
-            else state_->shortcutRequest = state_->shortcut.bind(keys, nullptr, {}, effective.portal);
-        } else if (effective.failure && effective.failure.code != Desktop::ShortcutError::Cancelled) {
-            Q_EMIT operationFailed(shortcutMessage(state_->catalog, effective.failure.code));
+        // A portal bind can open the desktop chooser even after a previous grant.
+        // Only a deliberate click in Settings may initiate that transaction.
+        if (effective.editing == Desktop::ShortcutEditing::LocalCapture && !effective.registered &&
+            !state_->shortcutRequest) {
+            state_->shortcutRequest = state_->shortcut.bind(state_->requestedKeys(), nullptr);
         }
         Q_EMIT busyChanged(busy()); refreshViews();
     });
@@ -124,8 +118,9 @@ SettingsController::SettingsController(Config::SettingsStore& store, Localizatio
             const auto result = failure.code == Desktop::ShortcutError::Cancelled ? UI::DesktopResult::Cancelled :
                 failure ? UI::DesktopResult::Failed : UI::DesktopResult::Succeeded;
             const auto message = shortcutMessage(state_->catalog, failure.code);
+            state_->startupShortcutFailure = token ? Desktop::ShortcutFailure{} : failure;
+            if (!failure && state_->applicationCaptureActive) syncApplicationShortcut();
             if (source && token) source->completeChange(token, result, snapshot(), message);
-            else if (failure && failure.code != Desktop::ShortcutError::Cancelled) Q_EMIT operationFailed(message);
             refreshViews();
         });
     if (qGuiApp) connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
@@ -205,6 +200,7 @@ UI::SettingsSnapshot SettingsController::snapshot() const
     }
     if (busy()) result.shortcutUnavailableReason = state_->catalog.text(state_->initializingShortcut ?
         u"shortcut.checking" : (shortcut.portal ? u"shortcut.authorizationPending" : u"shortcut.busy"));
+    else if (state_->startupShortcutFailure) result.shortcutUnavailableReason = shortcutMessage(state_->catalog, state_->startupShortcutFailure.code);
     else if (shortcut.failure) result.shortcutUnavailableReason = shortcutMessage(state_->catalog, shortcut.failure.code);
     else if (!shortcut.registered && !shortcut.suspended && shortcut.editing != Desktop::ShortcutEditing::SystemDialog)
         result.shortcutUnavailableReason = state_->catalog.text(u"shortcut.unavailable");
@@ -348,9 +344,17 @@ void SettingsController::setApplicationCaptureActive(bool active)
 {
     if (state_->stopping || state_->applicationCaptureActive == active) return;
     state_->applicationCaptureActive = active;
+    syncApplicationShortcut();
+}
+void SettingsController::syncApplicationShortcut()
+{
     if (!state_->shortcutsEnabled) return;
-    const auto failure = state_->shortcut.setCaptureActive(active || state_->captureActive);
-    if (failure) Q_EMIT operationFailed(shortcutMessage(state_->catalog, failure.code));
+    const auto native = state_->shortcut.snapshot();
+    // The normal launch starts a capture before the queued native bind runs.
+    // Do not suspend a nonexistent binding: bind would then fail as Busy and
+    // there would be no F1 to restore when the first capture ends.
+    if (!native.registered && !native.suspended) return;
+    state_->shortcut.setCaptureActive(state_->applicationCaptureActive || state_->captureActive);
 }
 bool SettingsController::captureShortcutAvailable() const
 {

@@ -396,8 +396,14 @@ if(BUILD_TESTING)
                 "${CMAKE_COMMAND}" -E env "QT_QPA_PLATFORM=xcb" $<TARGET_FILE:qt_settings_controller>
                 "${PROJECT_BINARY_DIR}/settings-controller-render/$<CONFIG>")
             set_tests_properties(qt_settings_controller_x11 PROPERTIES TIMEOUT 180)
+            add_test(NAME qt_application_default_shortcut COMMAND "${XVFB_RUN}" -a
+                "${CMAKE_COMMAND}" -E env "QT_QPA_PLATFORM=xcb" $<TARGET_FILE:qt_application> --default-shortcut)
+            set_tests_properties(qt_application_default_shortcut PROPERTIES TIMEOUT 90)
         endif()
     elseif(WIN32)
+        add_test(NAME qt_application_default_shortcut COMMAND qt_application --default-shortcut)
+        set_tests_properties(qt_application_default_shortcut PROPERTIES TIMEOUT 90
+            ENVIRONMENT "QT_QPA_PLATFORM=windows" RUN_SERIAL TRUE)
         add_test(NAME qt_settings_controller COMMAND qt_settings_controller
             "${PROJECT_BINARY_DIR}/settings-controller-render/$<CONFIG>")
         set_tests_properties(qt_settings_controller PROPERTIES TIMEOUT 180

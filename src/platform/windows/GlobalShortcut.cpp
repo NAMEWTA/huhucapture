@@ -96,7 +96,7 @@ public:
         Q_EMIT owner_.initialized(); if (life) Q_EMIT owner_.changed();
     }
     ShortcutSnapshot snapshot() const override { return state_; }
-    void bind(quint64 request, const QStringList& keys, QWindow*, GlobalShortcut::Persist persist, bool) override
+    void bind(quint64 request, const QStringList& keys, QWindow*, GlobalShortcut::Persist persist) override
     {
         if (stopped_ || !handle_ || state_.editing != ShortcutEditing::LocalCapture) {
             Q_EMIT owner_.bindingFinished(request, {ShortcutError::Unavailable}); return;

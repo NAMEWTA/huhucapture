@@ -50,7 +50,6 @@ struct PortalShortcuts::Private : std::enable_shared_from_this<Private> {
         QVector<PortalShortcutBinding> assigned;
         PortalFailure cancellation;
         Commit commit;
-        bool unparented{};
         bool finished{};
 
         ~Operation() {
@@ -237,13 +236,13 @@ struct PortalShortcuts::Private : std::enable_shared_from_this<Private> {
         return id;
     }
 
-    PortalFailure canBind(QWindow* parent, const QVector<PortalShortcutRequest>& shortcuts, bool unparented) {
+    PortalFailure canBind(QWindow* parent, const QVector<PortalShortcutRequest>& shortcuts) {
         if (auto error = checkContext()) return error;
         if (!ready || stopped || draining) return failure(Code::Unavailable, QStringLiteral("GlobalShortcuts initialization has not succeeded or is shutting down"));
         if (operation) return failure(Code::Busy, QStringLiteral("A shortcut binding request is already active"));
-        if ((!parent && !unparented) || (parent && parent->thread() != owner->thread()))
+        if (!parent || parent->thread() != owner->thread())
             return failure(Code::ParentDestroyed, QStringLiteral("A live parent window on the GUI thread is required"));
-        if (parent && (!parent->isVisible() || !parent->handle()))
+        if (!parent->isVisible() || !parent->handle())
             return failure(Code::InvalidState, QStringLiteral("The shortcut parent must have a visible native surface"));
         if (!capabilities.globalShortcuts.available())
             return capabilities.globalShortcuts.failure;
@@ -353,7 +352,7 @@ struct PortalShortcuts::Private : std::enable_shared_from_this<Private> {
         g_autoptr(GError) error = nullptr;
         pending->candidate = xdp_portal_create_global_shortcuts_session_finish(XDP_PORTAL(source), result, &error);
         if (!pending->candidate) { state->finish(pending, fromError(error)); return; }
-        if (state->stopped || state->draining || pending->cancellation || (!pending->parent && !pending->unparented)) {
+        if (state->stopped || state->draining || pending->cancellation || !pending->parent) {
             state->finish(pending, failure(Code::ParentDestroyed, QStringLiteral("Shortcut parent is no longer available")));
             return;
         }
@@ -363,8 +362,7 @@ struct PortalShortcuts::Private : std::enable_shared_from_this<Private> {
             return;
         }
         pending->candidateClosedHandler = g_signal_connect(session, "closed", G_CALLBACK(candidateClosed), pending.get());
-        if (pending->unparented) state->bindCandidate(pending);
-        else state->prepareParent(pending);
+        state->prepareParent(pending);
     }
 
     void prepareParent(const std::shared_ptr<Operation>& pending) {
@@ -399,13 +397,8 @@ struct PortalShortcuts::Private : std::enable_shared_from_this<Private> {
             g_ptr_array_add(shortcuts, xdp_global_shortcut_new(id.constData(), description.constData(),
                 trigger.isEmpty() ? nullptr : trigger.constData()));
         }
-        if (pending->unparented) {
-            xdp_global_shortcuts_session_bind_shortcuts(pending->candidate, shortcuts, "",
-                pending->cancellable, shortcutsBound, new Call{shared_from_this(), pending});
-        } else {
-            xdp_global_shortcuts_session_bind_shortcuts_with_parent(pending->candidate, shortcuts, pending->portalParent->nativeParent(),
-                pending->cancellable, shortcutsBound, new Call{shared_from_this(), pending});
-        }
+        xdp_global_shortcuts_session_bind_shortcuts_with_parent(pending->candidate, shortcuts, pending->portalParent->nativeParent(),
+            pending->cancellable, shortcutsBound, new Call{shared_from_this(), pending});
     }
 
     static void shortcutsBound(GObject* source, GAsyncResult* result, gpointer data) {
@@ -442,7 +435,7 @@ struct PortalShortcuts::Private : std::enable_shared_from_this<Private> {
         try { if (commit) accepted = commit(); } catch (...) { accepted = false; }
         if (pending->finished) return;
         if (state->stopped || state->draining || !state->owner || pending->cancellation ||
-            (!pending->unparented && !pending->parent)) {
+            !pending->parent) {
             state->finish(pending, failure(Code::Cancelled, QStringLiteral("Shortcut binding canceled during commit")));
             return;
         }
@@ -564,30 +557,21 @@ void PortalShortcuts::cancelInitialization()
 }
 
 quint64 PortalShortcuts::bindShortcuts(QWindow* parent, const QVector<PortalShortcutRequest>& shortcuts, Commit commit)
-{ return beginBinding(parent, shortcuts, std::move(commit), false); }
-
-quint64 PortalShortcuts::restoreShortcuts(const QVector<PortalShortcutRequest>& shortcuts, Commit commit)
-{ return beginBinding(nullptr, shortcuts, std::move(commit), true); }
-
-quint64 PortalShortcuts::beginBinding(QWindow* parent, const QVector<PortalShortcutRequest>& shortcuts, Commit commit, bool unparented)
 {
     Q_ASSERT(d->onOwnerThread());
     if (d->draining || d->stopped || !d->nextId) return 0;
-    if (auto error = d->canBind(parent, shortcuts, unparented)) return d->reject(error);
+    if (auto error = d->canBind(parent, shortcuts)) return d->reject(error);
     auto pending = std::make_shared<Private::Operation>();
     pending->id = d->nextId++;
     pending->parent = parent;
     pending->requested = shortcuts;
     pending->commit = std::move(commit);
-    pending->unparented = unparented;
     std::weak_ptr<Private> weakState = d;
     std::weak_ptr<Private::Operation> weakPending = pending;
-    if (parent) {
-        pending->parentDestroyed = QObject::connect(parent, &QObject::destroyed, this, [weakState, weakPending] {
-            if (auto state = weakState.lock())
-                state->cancel(weakPending.lock(), failure(Code::ParentDestroyed, QStringLiteral("Shortcut parent window was destroyed")));
-        });
-    }
+    pending->parentDestroyed = QObject::connect(parent, &QObject::destroyed, this, [weakState, weakPending] {
+        if (auto state = weakState.lock())
+            state->cancel(weakPending.lock(), failure(Code::ParentDestroyed, QStringLiteral("Shortcut parent window was destroyed")));
+    });
     d->operation = pending;
     xdp_portal_create_global_shortcuts_session(d->portal, pending->cancellable,
         Private::sessionCreated, new Private::Call{d, pending});

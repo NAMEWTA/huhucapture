@@ -150,7 +150,7 @@ public:
 
     ShortcutSnapshot snapshot() const override { return state_; }
 
-    void bind(quint64 request, const QStringList& keys, QWindow*, GlobalShortcut::Persist persist, bool) override
+    void bind(quint64 request, const QStringList& keys, QWindow*, GlobalShortcut::Persist persist) override
     {
         if (stopped_ || !handler_) { finish(request, {ShortcutError::Unavailable}); return; }
         if (state_.suspended) { finish(request, {ShortcutError::Busy}); return; }

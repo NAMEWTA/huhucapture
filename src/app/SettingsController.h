@@ -19,8 +19,7 @@ public:
                        QString persistentLaunchExecutable, QObject* parent = nullptr);
     ~SettingsController() override;
     // Call after SettingsStore::load succeeds. It only reads OS autostart.
-    // Windows/X11 request the saved shortcut; Wayland restores a previously
-    // configured Portal session and reports whatever authorization really does.
+    // Native backends register the saved shortcut; portal binding is user-initiated.
     bool initialize(bool enableGlobalShortcut = true);
     void setApplicationCaptureActive(bool active);
     UI::Qt::SettingsWindow* openSettings(UI::Qt::SettingsWindow::Page page = UI::Qt::SettingsWindow::Page::General);
@@ -52,6 +51,7 @@ Q_SIGNALS:
 private:
     struct State;
     std::unique_ptr<State> state_;
+    void syncApplicationShortcut();
     void refreshViews();
     void changeRequested(UI::Qt::SettingsWindow* source, quint64 token, const UI::Qt::SettingChange& change);
     void releaseView(UI::Qt::SettingsWindow* view);

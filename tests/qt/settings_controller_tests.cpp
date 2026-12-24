@@ -162,13 +162,14 @@ void launchRegistered()
     CloseHandle(process.hThread); CloseHandle(process.hProcess);
     require(returned && code == 0, "Registered helper receives --auto-start and exits successfully");
 }
-void injectChord()
+void injectChord(bool defaultF1 = false)
 {
-    const std::array<WORD, 3> keys{VK_CONTROL, VK_SHIFT, VK_F9};
-    std::array<INPUT, 6> input{};
-    for (std::size_t index = 0; index < 3; ++index) {
+    const std::vector<WORD> keys = defaultF1 ? std::vector<WORD>{VK_F1} : std::vector<WORD>{VK_CONTROL, VK_SHIFT, VK_F9};
+    std::vector<INPUT> input(2 * keys.size());
+    for (std::size_t index = 0; index < keys.size(); ++index) {
         input[index].type = INPUT_KEYBOARD; input[index].ki.wVk = keys[index];
-        input[3 + index].type = INPUT_KEYBOARD; input[3 + index].ki.wVk = keys[2 - index]; input[3 + index].ki.dwFlags = KEYEVENTF_KEYUP;
+        auto& up = input[keys.size() + index];
+        up.type = INPUT_KEYBOARD; up.ki.wVk = keys[keys.size() - 1 - index]; up.ki.dwFlags = KEYEVENTF_KEYUP;
     }
     require(SendInput(static_cast<UINT>(input.size()), input.data(), sizeof(INPUT)) == input.size(), "Inject real Windows input into the owned global registration");
 }
@@ -202,7 +203,7 @@ void launchRegistered()
     g_autoptr(GError) error = nullptr;
     require(g_app_info_launch(G_APP_INFO(info), nullptr, nullptr, &error), "GLib launches the exact desktop Exec entry");
 }
-void injectChord(bool notifyUnchangedMapping = false)
+void injectChord(bool defaultF1 = false, bool notifyUnchangedMapping = false)
 {
     const auto disconnect = [](xcb_connection_t* value) { if (value) xcb_disconnect(value); };
     std::unique_ptr<xcb_connection_t, decltype(disconnect)> connectionOwner(xcb_connect(nullptr, nullptr), disconnect);
@@ -222,7 +223,9 @@ void injectChord(bool notifyUnchangedMapping = false)
         xcb_get_input_focus_reply(connection, xcb_get_input_focus(connection), nullptr), std::free);
     require(bool(focus), "Read actual native keyboard focus before injection");
     std::cout << "Actual X11 focus=" << focus->focus << ", revert=" << unsigned(focus->revert_to) << ".\n";
-    std::array<xcb_keycode_t, 3> keys{}; const std::array<xcb_keysym_t, 3> wanted{XKB_KEY_Control_L, XKB_KEY_Shift_L, XKB_KEY_F9};
+    const std::vector<xcb_keysym_t> wanted = defaultF1 ? std::vector<xcb_keysym_t>{XKB_KEY_F1} :
+        std::vector<xcb_keysym_t>{XKB_KEY_Control_L, XKB_KEY_Shift_L, XKB_KEY_F9};
+    std::vector<xcb_keycode_t> keys(wanted.size());
     for (std::size_t index = 0; index < keys.size(); ++index) {
         auto* codes = xcb_key_symbols_get_keycode(symbols, wanted[index]); require(codes && *codes, "Translate real XTEST chord");
         keys[index] = *codes; std::free(codes);
@@ -340,7 +343,7 @@ void nativeContracts(const QString& root)
     int expectedActivations = 1;
     injectChord(); expectActivations(expectedActivations, "Real OS hotkey input reaches the application-owned service");
 #ifndef _WIN32
-    injectChord(true); expectActivations(++expectedActivations, "A real unchanged keyboard map preserves the following native activation");
+    injectChord(false, true); expectActivations(++expectedActivations, "A real unchanged keyboard map preserves the following native activation");
 #endif
     require(!first.setCaptureActive(true) && first.snapshot().suspended, "Shortcut recording unregisters this application's binding");
     injectChord(); settleFor(100); require(activations == expectedActivations, "Recording suppresses actual global shortcut activation");
@@ -514,9 +517,12 @@ void unavailableContracts(const QString& root, const QString& executable, const 
     config::SettingsStore store(QDir(root).filePath(QStringLiteral("unsupported-config.json")));
     write(store.path(), "{\"common\":{\"language\":\"en-US\"}}"); require(store.load().ok(), "Load actual unsupported-backend fixture");
     localization::LanguageCatalog catalog; require(catalog.load(QStringLiteral("en-US")).usable, "Load actual language");
-    app::SettingsController controller(store, catalog, executable); require(controller.initialize(), "Settings remain usable without a native shortcut backend");
+    app::SettingsController controller(store, catalog, executable); int errors{};
+    QObject::connect(&controller, &app::SettingsController::operationFailed, &controller, [&](const QString&) { ++errors; });
+    require(controller.initialize(), "Settings remain usable without a native shortcut backend");
     waitFor([&] { return !controller.busy(); }, "Unavailable actual backend completes");
-    require(!controller.captureShortcutAvailable(), "Saved keys without a supported desktop backend never advertise an external stop action");
+    controller.setApplicationCaptureActive(true); controller.setApplicationCaptureActive(false);
+    require(errors == 0 && !controller.captureShortcutAvailable(), "An unsupported backend neither prompts nor advertises an external stop action");
     auto* window = controller.openSettings(ui::SettingsWindow::Page::Shortcut); settle();
     require(controller.snapshot().shortcutEditing == ui::ShortcutEditing::Unavailable && !child<QPushButton>(*window, "settingsCaptureShortcut")->isEnabled(),
         "No desktop backend never presents a local recorder as a global shortcut");
@@ -526,6 +532,42 @@ void unavailableContracts(const QString& root, const QString& executable, const 
     child<QPushButton>(*window, "settingsShortcutRun")->click(); require(captured == 1, "Fallback entry requests the same real application capture action");
     require(startupBytes().isNull(), "Unavailable shortcut inspection does not modify startup");
     render(*window, artifacts, QStringLiteral("settings-shortcut-unavailable")); controller.shutdown();
+}
+
+void quietStartupContracts(const QString& root, const QString& executable)
+{
+    config::SettingsStore store(QDir(root).filePath(QStringLiteral("default-shortcut.json")));
+    require(store.load().ok(), "Load a fresh profile with the production defaults");
+    localization::LanguageCatalog catalog;
+    app::SettingsController controller(store, catalog, executable);
+    int errors{}, captures{};
+    QObject::connect(&controller, &app::SettingsController::operationFailed, &controller, [&](const QString&) { ++errors; });
+    QObject::connect(&controller, &app::SettingsController::captureRequested, &controller, [&](const QString&) { ++captures; });
+    require(controller.initialize(), "Initialize desktop shortcut before the first event loop");
+    controller.setApplicationCaptureActive(true); // Normal no-argument launch immediately starts selecting.
+    waitFor([&] { return !controller.busy(); }, "Initial registration completes during the first capture");
+    require(errors == 0 && !controller.captureShortcutAvailable(), "No setup prompt; shortcut remains suspended during selection");
+    controller.setApplicationCaptureActive(false);
+    require(controller.captureShortcutAvailable() && controller.snapshot().captureShortcut == QStringLiteral("F1"),
+        "Closing the initial capture restores the default native F1");
+    injectChord(true);
+    waitFor([&] { return captures != 0; }, "Actual F1 input requests capture after first-launch selection");
+    settleFor(80);
+    require(captures == 1 && errors == 0, "One F1, one capture, no setup dialog");
+    controller.shutdown(); waitFor([&] { return !controller.busy(); }, "Release the default key");
+
+    desktop::GlobalShortcut holder; Bindings bindings(holder); initializeNative(holder);
+    require(!bindings.bind(desktop::parseShortcut(QStringLiteral("F1"))), "A competing native client now owns F1");
+    app::SettingsController blocked(store, catalog, executable);
+    QObject::connect(&blocked, &app::SettingsController::operationFailed, &blocked, [&](const QString&) { ++errors; });
+    require(blocked.initialize(), "Start normally even when the default shortcut is occupied");
+    waitFor([&] { return !blocked.busy(); }, "Real F1 conflict completes");
+    blocked.setApplicationCaptureActive(true); blocked.setApplicationCaptureActive(false);
+    require(!blocked.captureShortcutAvailable() && errors == 0 &&
+        blocked.snapshot().shortcutUnavailableReason == catalog.text(u"shortcut.conflict") &&
+        !blocked.snapshot().shortcutCommand.isEmpty(),
+        "Conflict is visible in Settings with a fallback, not a modal or a false registration");
+    blocked.shutdown(); waitFor([&] { return !blocked.busy(); }, "Conflict does not delay shutdown");
 }
 
 void oneShotContracts(const QString& root, const QString& executable)
@@ -592,7 +634,7 @@ int main(int argc, char** argv)
         oneShotContracts(directory.path(), executable);
         if (startupOnly) startupContracts(directory.path(), executable);
         else if (unavailable) unavailableContracts(directory.path(), executable, artifacts);
-        else { nativeContracts(directory.path()); startupContracts(directory.path(), executable); controllerContracts(directory.path(), executable, artifacts); }
+        else { nativeContracts(directory.path()); startupContracts(directory.path(), executable); controllerContracts(directory.path(), executable, artifacts); quietStartupContracts(directory.path(), executable); }
         settle(); return 0;
     } catch (const std::exception& error) { std::cerr << "settings_controller_tests: " << error.what() << '\n'; return 1; }
 }

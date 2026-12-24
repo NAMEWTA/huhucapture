@@ -191,7 +191,7 @@ int shutdownSequence(QGuiApplication& app)
                 current.rejected == (index == 1 ? 1 : 0), "Shortcut shutdown preceded its real pending deliveries");
             require(!current.control.available() && !current.control.hasActiveBindings() && current.control.bindings().isEmpty(),
                 "A drained shortcut owner still advertises a native binding");
-            require(current.control.bindShortcuts(nullptr, requested) == 0 && current.control.restoreShortcuts(requested) == 0,
+            require(current.control.bindShortcuts(nullptr, requested) == 0,
                 "A drained shortcut owner reopened request admission");
             current.control.initialize(); current.control.shutdown();
             if (++finished == static_cast<int>(cases.size()))

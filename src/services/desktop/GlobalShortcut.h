@@ -50,8 +50,7 @@ public:
     void initialize();
     void setActionDescription(const QString& description);
     ShortcutSnapshot snapshot() const;
-    quint64 bind(const QStringList& keys, QWindow* parent, Persist persist = {},
-                 bool allowUnparentedPortal = false);
+    quint64 bind(const QStringList& keys, QWindow* parent, Persist persist = {});
     void cancel(quint64 request);
     ShortcutFailure setCaptureActive(bool active);
     // Closes admission immediately; keep the dispatcher alive until the one

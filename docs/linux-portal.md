@@ -51,7 +51,7 @@ GlobalShortcuts 的能力单独查询。控制器直接调用 libportal 的 Crea
 
 共享 [设置控制器](settings-controller.md) 可传入候选提交回调：完整授权之后、关闭旧 session 之前保存实际配置；返回 false 时只清理候选。回调持有 shared state / operation，并在返回后重新检查 owner、取消、parent 和 candidate 寿命，防止 UI 重入使旧会话被错误关闭。此回调不得进入嵌套事件循环。typed 保存失败由上层回调结果表达，不解析底层英语消息。
 
-普通 `bindShortcuts` 继续要求真实可见的 QWindow parent。只有显式 `restoreShortcuts` 请求使用规范允许的空 parent 字符串，复用原 libportal BindShortcuts API；它不调用要求非空 parent 的包装，也不构造虚假的 Wayland 句柄。桌面仍可能要求授权，不能把恢复请求视作已获得许可。`cancelInitialization` 取消真实 GTask 初始化，终态仍通过原 initialized 回调返回，供应用退出编排等待。
+所有绑定请求都要求用户操作和真实可见的 QWindow parent。启动时不发起 BindShortcuts；即使上次成功，协议也不保证本次绑定免弹窗。`cancelInitialization` 取消真实 GTask 初始化，终态仍通过原 initialized 回调返回，供应用退出编排等待。
 
 `closeBindings()` 只关闭当前会话并允许以后重绑；完整退出使用 `shutdown()`，它立即关闭新请求入口。`shutdownFinished` 必须等初始化、候选绑定、ListShortcuts 刷新和已排队的拒绝通知真实结束。Call/Refresh 先释放各自的 operation/session，再减少回调计数，下一事件轮重新核对后才通知；不是调用 cancel、清空 weak owner 或取消订阅就宣布完成。parent cancellation 可以同步发出终态，因此公共关闭方法也保持 State 并计入活动投递，允许终态接收器销毁 public QObject 而不留下后续访问。
 

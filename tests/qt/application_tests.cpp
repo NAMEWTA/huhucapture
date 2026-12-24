@@ -1,4 +1,6 @@
 #include "app/DesktopApplication.h"
+#include "app/SettingsController.h"
+#include "ui/qt/CaptureWindow.h"
 #include "services/config/SettingsStore.h"
 #include "ui/qt/SettingsWindow.h"
 
@@ -88,6 +90,32 @@ void oneShot(const QString& root, bool invalidSettings)
     }
     std::cout << "PASS actual one-shot assembly, settings/history, unavailable capture and coordinated shutdown\n";
 }
+void defaultShortcutLaunch(const QString& root)
+{
+    Application::DesktopApplication application(paths(root));
+    int errors{}, exits{};
+    QObject::connect(&application, &Application::DesktopApplication::operationFailed, &application, [&](const QString&) { ++errors; });
+    QObject::connect(&application, &Application::DesktopApplication::exitReady, &application, [&](int code) {
+        require(code == 0, "Quiet first launch exits normally"); ++exits;
+    });
+    require(application.start({}), "Start an ordinary primary instance with a fresh profile and no options");
+    UI::Qt::CaptureWindow* selection{};
+    Application::SettingsController* settings{};
+    waitFor([&] {
+        selection = application.findChild<UI::Qt::CaptureWindow*>();
+        settings = application.findChild<Application::SettingsController*>();
+        return selection && selection->visible() && settings && !settings->busy();
+    }, "No-argument launch enters actual desktop capture");
+    require(!settings->captureShortcutAvailable(), "Do not dispatch the shortcut while selecting");
+    selection->cancel();
+    waitFor([&] { return settings->captureShortcutAvailable(); }, "First capture closes and the native global shortcut becomes available");
+    require(settings->snapshot().captureShortcut == QStringLiteral("F1") && !errors, "Fresh launch uses F1 without prompting");
+    for (auto* view : QApplication::topLevelWidgets())
+        require(!view->isVisible() || (!qobject_cast<UI::Qt::SettingsWindow*>(view) &&
+            view->objectName() != QStringLiteral("applicationError")), "No shortcut setup window or error over the desktop");
+    application.requestExit();
+    waitFor([&] { return exits == 1; }, "First-launch services drain");
+}
 void primary(const QString& root)
 {
     auto locations = paths(root);
@@ -163,7 +191,8 @@ int main(int argc, char** argv)
     try {
         QTemporaryDir directory(QDir::temp().filePath(QStringLiteral("huhu-app-XXXXXX")));
         require(directory.isValid(), "Create isolated application files");
-        if (app.arguments().contains(QStringLiteral("--primary"))) primary(directory.path());
+        if (app.arguments().contains(QStringLiteral("--default-shortcut"))) defaultShortcutLaunch(directory.path());
+        else if (app.arguments().contains(QStringLiteral("--primary"))) primary(directory.path());
         else {
             cancelStartup(directory.path() + QStringLiteral("/cancelled")); settle();
             archiveFolderFailure(directory.path() + QStringLiteral("/occupied")); settle();

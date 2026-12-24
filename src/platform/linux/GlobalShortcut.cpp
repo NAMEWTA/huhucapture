@@ -148,7 +148,7 @@ public:
         state_.editing = ShortcutEditing::LocalCapture; completeInitialization({});
     }
     ShortcutSnapshot snapshot() const override { return state_; }
-    void bind(quint64 request, const QStringList& keys, QWindow* parent, GlobalShortcut::Persist persist, bool unparented) override
+    void bind(quint64 request, const QStringList& keys, QWindow* parent, GlobalShortcut::Persist persist) override
     {
         if (stopped_ || !state_.initialized || state_.editing == ShortcutEditing::Unavailable) {
             Q_EMIT owner_.bindingFinished(request, {ShortcutError::Unavailable}); return;
@@ -167,8 +167,7 @@ public:
                 if (life) life->commitRejected_ = !accepted;
                 return accepted && life && !life->stopped_ && !life->cancelled_;
             };
-            portalRequest_ = unparented && !parent ? portal_->restoreShortcuts(requested, std::move(commit)) :
-                portal_->bindShortcuts(parent, requested, std::move(commit));
+            portalRequest_ = portal_->bindShortcuts(parent, requested, std::move(commit));
             return;
         }
         std::vector<Grab> candidate;

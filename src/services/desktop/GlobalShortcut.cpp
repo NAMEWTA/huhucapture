@@ -90,7 +90,7 @@ ShortcutSnapshot GlobalShortcut::snapshot() const
     Q_ASSERT(QThread::currentThread() == thread());
     return backend_->snapshot();
 }
-quint64 GlobalShortcut::bind(const QStringList& source, QWindow* parent, Persist persist, bool allowUnparented)
+quint64 GlobalShortcut::bind(const QStringList& source, QWindow* parent, Persist persist)
 {
     Q_ASSERT(QThread::currentThread() == thread());
     if (stopped_ || !nextRequest_) return 0;
@@ -109,12 +109,12 @@ quint64 GlobalShortcut::bind(const QStringList& source, QWindow* parent, Persist
     const QPointer<QWindow> parentLife(parent);
     const bool hadParent = parent != nullptr;
     QTimer::singleShot(0, this, [this, request, keys, parentLife, hadParent,
-                               persist = std::move(persist), allowUnparented]() mutable {
+                               persist = std::move(persist)]() mutable {
         const QPointer<GlobalShortcut> alive(this);
         if (stopped_ || pendingCancelled_) Q_EMIT bindingFinished(request, {ShortcutError::Cancelled});
         else if (keys.isEmpty()) Q_EMIT bindingFinished(request, {ShortcutError::InvalidShortcut});
         else if (hadParent && !parentLife) Q_EMIT bindingFinished(request, {ShortcutError::Cancelled});
-        else backend_->bind(request, keys, parentLife, std::move(persist), allowUnparented);
+        else backend_->bind(request, keys, parentLife, std::move(persist));
         if (alive) { --deliveries_; checkShutdown(); }
     });
     return request;

@@ -45,10 +45,6 @@ public:
     // and before the old session is closed. Returning false retains the old
     // session. It must not spin an event loop or claim the candidate is active.
     quint64 bindShortcuts(QWindow* parent, const QVector<PortalShortcutRequest>& shortcuts, Commit commit = {});
-    // An explicit background restoration request. The protocol permits an
-    // empty parent string; the desktop may still display authorization. This
-    // is never a fabricated Wayland handle or proof of a remembered grant.
-    quint64 restoreShortcuts(const QVector<PortalShortcutRequest>& shortcuts, Commit commit = {});
     void cancelRequest(quint64 requestId);
     void closeBindings();
     // Closes admission and cancels all owned work. Keep the Qt/GLib dispatcher
@@ -72,7 +68,6 @@ Q_SIGNALS:
     void deactivated(const QString& id, quint64 timestamp, const QString& activationToken);
 
 private:
-    quint64 beginBinding(QWindow* parent, const QVector<PortalShortcutRequest>& shortcuts, Commit commit, bool unparented);
     struct Private;
     std::shared_ptr<Private> d;
 };
